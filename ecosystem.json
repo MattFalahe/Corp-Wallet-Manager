@@ -1,0 +1,22 @@
+{
+    "plugin": "corp-wallet-manager",
+    "manager_core": { "relation": "optional", "minimum": "1.1.0" },
+    "migration_identifier": "corpwalletmanager",
+    "publishes": [
+        "wallet.transaction_detected", "wallet.balance_low", "wallet.unusual_recipient_detected",
+        "member.contribution.stalled", "member.contribution.milestone", "member.contribution.drop_detected",
+        "member.tax.compliance_dropped"
+    ],
+    "subscribes": [],
+    "capabilities": {
+        "provides": [
+            "contribution.getActivityGaps", "contribution.getCharacterByCategory", "contribution.getCharacterEntries",
+            "contribution.getCharacterPercentile", "contribution.getCharacterSummary", "contribution.getCharacterTaxCompliance",
+            "contribution.getCharacterTrend", "contribution.getCorpMemberSummary", "contribution.getLifetimeSummary",
+            "contribution.getNetPosition", "ratting.getCharacterBreakdown", "ratting.getCharacterIncome",
+            "ratting.getCharacterMonthly", "wallet.getCorpOutflows", "wallet.getCorpSummary", "wallet.getDirectorAttribution"
+        ],
+        "calls": []
+    },
+    "routes": { "serves": [], "uses": [] }
+}
