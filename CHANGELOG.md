@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Corp Wallet Manager announces itself to Manager Core.** With Manager Core 1.2.1 or newer, its Diagnostics shows which version is installed and when it last checked in, and its Watchdog warns if Corp Wallet Manager stops loading or a link to it breaks. With an older Manager Core nothing is sent.
+
 ### Fixed
 
 - **A deleted or let-off Mining Manager bill marked a member down for tax compliance.** Compliance read every bill in Mining Manager's table, including ones a director deleted or let off as waived or exempted, which Mining Manager counts as never billed. Read as owed and unpaid, they lowered the member's compliance here, in HR Manager through `contribution.getCharacterTaxCompliance`, and in the `member.tax.compliance_dropped` check. They are left out now.

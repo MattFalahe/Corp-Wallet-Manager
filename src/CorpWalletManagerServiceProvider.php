@@ -55,6 +55,12 @@ class CorpWalletManagerServiceProvider extends AbstractSeatPlugin
 
         // Register Plugin Bridge capabilities for cross-plugin communication
         $this->registerPluginBridgeCapabilities();
+
+        // Tells Manager Core which build runs here, in every process. Guarded
+        // on Ecosystem itself, which a Manager Core older than 1.2.1 lacks.
+        if (class_exists(\ManagerCore\Ecosystem::class)) {
+            \ManagerCore\Ecosystem::announce('corp-wallet-manager');
+        }
     }
 
     /**
