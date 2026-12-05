@@ -1366,6 +1366,37 @@ class AnalyticsController extends Controller
     }
 
     /**
+     * The corporation's cut of ratting as Ratting Manager counts it, against
+     * what the corporation journal holds, over the last 1, 3 and 6 months.
+     * available is false when Manager Core or Ratting Manager is missing, or
+     * Ratting Manager does not track the corporation.
+     */
+    public function rattingManagerCheck(Request $request)
+    {
+        try {
+            $corporationId = $this->getCorporationId($request);
+            if (! $corporationId) {
+                return response()->json(['success' => false, 'available' => false, 'message' => 'Corporation not selected.'], 400);
+            }
+
+            $check = app(\CorpWalletManager\Services\RattingManagerService::class)->corpCutCheck((int) $corporationId);
+            if ($check === null) {
+                return response()->json(['success' => true, 'available' => false]);
+            }
+
+            return response()->json([
+                'success'   => true,
+                'available' => true,
+                'as_of'     => $check['as_of'],
+                'windows'   => $check['windows'],
+            ]);
+        } catch (\Exception $e) {
+            Log::error('rattingManagerCheck failed', ['error' => $e->getMessage()]);
+            return response()->json(['success' => false, 'available' => false, 'message' => 'Failed to load the Ratting Manager check.'], 500);
+        }
+    }
+
+    /**
      * Trailing-N-months profit attribution stacked-bar trend for the
      * Director view's Profit Attribution tab. Mirrors the
      * single-period profitAttribution endpoint shape philosophy so

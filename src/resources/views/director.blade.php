@@ -1042,6 +1042,42 @@
                             </div>
                         </div>
                     </div>
+
+                    {{-- Shown only when Ratting Manager, through Manager Core,
+                         tracks the selected corporation. --}}
+                    <div class="card card-dark mt-3" id="cwm-pa-rm-card" style="display:none;">
+                        <div class="card-header">
+                            <h3 class="card-title"><i class="fas fa-crosshairs"></i> Ratting: Expected Cut vs Landed</h3>
+                            <div class="card-tools">
+                                <span class="badge badge-info">Ratting Manager</span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted small mb-2">
+                                Ratting Manager counts the corporation's cut tick by tick, from the corporation
+                                journal and from each pilot's own journal. Expected is that count; Landed is what
+                                the corporation journal holds over the same days. A gap means pilots' journals
+                                show a cut the corporation journal does not have, so check the corporation's
+                                wallet updates in SeAT. Bounties and ESS are shown apart on both sides.
+                            </p>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0" id="cwm-pa-rm-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Window</th>
+                                            <th class="text-right">Pilots</th>
+                                            <th class="text-right">Pilots Received<br><small class="text-muted">Bounties / ESS</small></th>
+                                            <th class="text-right">Expected Cut</th>
+                                            <th class="text-right">Landed Cut<br><small class="text-muted">Bounties / ESS</small></th>
+                                            <th class="text-right">Gap</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                            <small class="text-muted d-block mt-2" id="cwm-pa-rm-note"></small>
+                        </div>
+                    </div>
                 </div>
                 <!-- End Profit Attribution Tab -->
 
@@ -4840,6 +4876,73 @@ document.addEventListener('DOMContentLoaded', function() {
         cwmEnsureTrendChartHeight(canvas, cwmPaTrendChart);
     }
 
+    function cwmLoadRattingCheck() {
+        var card = document.getElementById('cwm-pa-rm-card');
+        var tbody = document.querySelector('#cwm-pa-rm-table tbody');
+        var note = document.getElementById('cwm-pa-rm-note');
+        if (!card || !tbody) return;
+
+        fetch(window.location.origin + '/corp-wallet-manager/api/analytics/ratting-manager-check')
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data || !data.available || !data.windows || data.windows.length === 0) {
+                    card.style.display = 'none';
+                    return;
+                }
+                card.style.display = '';
+                tbody.innerHTML = '';
+
+                data.windows.forEach(function (w) {
+                    var tr = document.createElement('tr');
+                    var cells = [
+                        w.months === 1 ? 'Last month' : 'Last ' + w.months + ' months',
+                        String(w.pilots),
+                        cwmFormatISK(w.pilot_bounty + w.pilot_ess) + '\n' + cwmFormatISK(w.pilot_bounty) + ' / ' + cwmFormatISK(w.pilot_ess),
+                        cwmFormatISK(w.expected_cut),
+                        cwmFormatISK(w.landed_cut) + '\n' + cwmFormatISK(w.landed_bounty) + ' / ' + cwmFormatISK(w.landed_ess),
+                        (w.gap < 0 ? '-' : '') + cwmFormatISK(Math.abs(w.gap)),
+                    ];
+                    cells.forEach(function (text, i) {
+                        var td = document.createElement('td');
+                        if (i > 0) td.className = 'text-right';
+                        var parts = text.split('\n');
+                        td.appendChild(document.createTextNode(parts[0]));
+                        if (parts[1]) {
+                            var small = document.createElement('small');
+                            small.className = 'd-block text-muted';
+                            small.textContent = parts[1];
+                            td.appendChild(small);
+                        }
+                        tr.appendChild(td);
+                    });
+                    // A cut the journal is missing by more than 1% of what
+                    // was expected is worth a look; less is rounding and
+                    // rows still on their way.
+                    if (w.expected_cut > 0 && w.gap / w.expected_cut > 0.01) {
+                        tr.lastChild.classList.add('text-warning');
+                    }
+                    tbody.appendChild(tr);
+                });
+
+                if (note) {
+                    var longest = data.windows[data.windows.length - 1];
+                    var parts = [];
+                    if (longest.estimated > 0) {
+                        parts.push('Pilots Received includes ' + cwmFormatISK(longest.estimated) + ' over the last ' + longest.months +
+                            ' months worked out from the corporation\'s cut, for pilots SeAT has no wallet token for.');
+                    }
+                    if (data.as_of) {
+                        parts.push('Ratting Manager last imported ' + String(data.as_of).substring(0, 16) + ' EVE; the journal is read up to then.');
+                    }
+                    note.textContent = parts.join(' ');
+                }
+            })
+            .catch(function (err) {
+                console.error('Error loading the Ratting Manager check:', err);
+                card.style.display = 'none';
+            });
+    }
+
     $(document).on('shown.bs.tab', 'a[href="#profit-attribution"]', function () {
         if (!cwmPaPeriodsLoaded) {
             cwmInitPaPeriods();
@@ -4851,6 +4954,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var trendSel = document.getElementById('cwm-pa-trend-months');
         var months = trendSel ? (parseInt(trendSel.value, 10) || 12) : 12;
         cwmLoadProfitAttributionTrend(months);
+        cwmLoadRattingCheck();
 
         // Re-fit the trend canvas when the tab becomes visible. If the chart
         // was first rendered while the tab was hidden, the wrapper had

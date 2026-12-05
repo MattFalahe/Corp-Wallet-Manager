@@ -576,6 +576,71 @@
             </div>
         </div>
 
+        {{-- My Ratting. Stays hidden unless Ratting Manager, through
+             Manager Core, answers for this member in the selected
+             corporation. --}}
+        <div class="row" id="personal-ratting-section" style="display:none;">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">
+                            <i class="fas fa-crosshairs"></i> My Ratting
+                        </h3>
+                        <div class="card-tools d-flex align-items-center" style="gap: 8px;">
+                            <span class="badge badge-info">Ratting Manager</span>
+                            <select id="personal-ratting-months" class="form-control form-control-sm"
+                                    style="width: auto; display: inline-block;" aria-label="Ratting window">
+                                <option value="1">Last month</option>
+                                <option value="3" selected>Last 3 months</option>
+                                <option value="6">Last 6 months</option>
+                                <option value="12">Last 12 months</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted text-center mb-0" id="personal-ratting-empty" style="display:none;">
+                            No ratting in this window.
+                        </p>
+                        <div class="row text-center" id="personal-ratting-body">
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-received">-</h5>
+                                    <span class="description-text">RECEIVED</span>
+                                    <small class="d-block text-muted" id="personal-ratting-split"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-cut">-</h5>
+                                    <span class="description-text">CORP'S CUT</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-time">-</h5>
+                                    <span class="description-text">TIME RATTING</span>
+                                    <small class="d-block text-muted" id="personal-ratting-days"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-rate">-</h5>
+                                    <span class="description-text">ISK PER HOUR</span>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-last">-</h5>
+                                    <span class="description-text">LAST RATTED</span>
+                                </div>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block mt-2" id="personal-ratting-note"></small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         </div> {{-- /#mv-my-contribution --}}
 
         {{-- ============================================================ --}}
@@ -2487,6 +2552,58 @@ function loadMyContributionTab(force) {
     loadPersonalContribution(force);
     loadPersonalMmCompliance();
     loadPersonalMilestones();
+    loadPersonalRatting();
+}
+
+function loadPersonalRatting() {
+    const section = document.getElementById('personal-ratting-section');
+    const sel = document.getElementById('personal-ratting-months');
+    if (!section) return;
+    if (sel && sel.dataset.bound !== '1') {
+        sel.dataset.bound = '1';
+        sel.addEventListener('change', loadPersonalRatting);
+    }
+    const months = sel ? sel.value : '3';
+    fetch(buildUrl(addCorpParam('/corp-wallet-manager/api/personal-ratting?months=' + encodeURIComponent(months))))
+        .then(r => r.json())
+        .then(data => {
+            if (!data || !data.available || !data.covered) {
+                section.style.display = 'none';
+                return;
+            }
+            section.style.display = '';
+
+            const set = (id, text) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = text;
+            };
+            const empty = document.getElementById('personal-ratting-empty');
+            const body = document.getElementById('personal-ratting-body');
+            const ratted = (data.received || 0) + (data.corp_tax || 0) > 0;
+            if (empty) empty.style.display = ratted ? 'none' : '';
+            if (body) body.style.display = ratted ? '' : 'none';
+
+            set('personal-ratting-received', formatISK(data.received || 0, true));
+            set('personal-ratting-split', 'Bounties ' + formatISK(data.bounty || 0, true) + ' / ESS ' + formatISK(data.ess || 0, true));
+            set('personal-ratting-cut', formatISK(data.corp_tax || 0, true));
+            const minutes = data.minutes || 0;
+            set('personal-ratting-time', Math.floor(minutes / 60) + 'h ' + String(minutes % 60).padStart(2, '0') + 'm');
+            const days = data.active_days || 0;
+            set('personal-ratting-days', days + (days === 1 ? ' day' : ' days'));
+            set('personal-ratting-rate', minutes > 0 ? formatISK(data.isk_per_hour || 0, true) : '-');
+            set('personal-ratting-last', data.last_tick ? String(data.last_tick).substring(0, 16) + ' EVE' : '-');
+
+            const notes = [];
+            if ((data.estimated || 0) > 0) {
+                notes.push(formatISK(data.estimated, true) + ' of what you received is worked out from the corporation\'s cut, for characters SeAT has no wallet token for.');
+            }
+            notes.push('Figures from Ratting Manager' + (data.as_of ? ', updated ' + String(data.as_of).substring(0, 16) + ' EVE' : '') + '.');
+            set('personal-ratting-note', notes.join(' '));
+        })
+        .catch(err => {
+            console.error('Error loading ratting:', err);
+            section.style.display = 'none';
+        });
 }
 
 function loadPersonalWalletTab(force) {

@@ -16,7 +16,10 @@
             "contribution.getNetPosition", "ratting.getCharacterBreakdown", "ratting.getCharacterIncome",
             "ratting.getCharacterMonthly", "wallet.getCorpOutflows", "wallet.getCorpSummary", "wallet.getDirectorAttribution"
         ],
-        "calls": []
+        "calls": [
+            "ratting-manager:ratting.getCorpGoneQuiet", "ratting-manager:ratting.getCorpRatters",
+            "ratting-manager:ratting.getPlayerSummary"
+        ]
     },
     "routes": { "serves": [], "uses": [] }
 }

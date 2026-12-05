@@ -16,6 +16,7 @@ use CorpWalletManager\Models\CharacterContribution;
 use CorpWalletManager\Models\Settings;
 use CorpWalletManager\Services\ContributionService;
 use CorpWalletManager\Services\EntityNameResolver;
+use CorpWalletManager\Services\RattingManagerService;
 use CorpWalletManager\Services\WebhookService;
 use CorpWalletManager\Support\JournalFilters;
 
@@ -118,6 +119,15 @@ class DetectWalletAlerts implements ShouldQueue
      * they have no prior interactions at least a week old.
      */
     private const UNUSUAL_RECIPIENT_COLD_DAYS = 7;
+
+    /**
+     * Ratting Manager's Gone quiet list per corporation, asked once a run
+     * and only for a corporation with a drop to report. Null where it
+     * cannot answer.
+     *
+     * @var array<int, array|null>
+     */
+    private array $goneQuiet = [];
 
     public function tags(): array
     {
@@ -414,10 +424,14 @@ class DetectWalletAlerts implements ShouldQueue
         $names = app(EntityNameResolver::class)->resolve([$characterId], false);
         $characterName = $names[$characterId]['name'] ?? ('Character ' . $characterId);
 
+        // Context only: the alert goes out whatever Ratting Manager says.
+        $goneQuiet = $this->goneQuietList($corporationId);
+        $quietPlayer = $goneQuiet === null ? null : RattingManagerService::goneQuietPlayer($goneQuiet, $characterId);
+
         app(WebhookService::class)->dispatchAlert(
             $corporationId,
             'contribution_drop',
-            $this->contributionDropEmbed($characterName, $characterId, $priorAvg, $recentAvg)
+            $this->contributionDropEmbed($characterName, $characterId, $priorAvg, $recentAvg, $quietPlayer)
         );
 
         if (class_exists(\ManagerCore\Topics::class)) {
@@ -430,8 +444,24 @@ class DetectWalletAlerts implements ShouldQueue
                 'drop_ratio'     => $priorAvg > 0 ? $recentAvg / $priorAvg : 0.0,
                 'detected_at'    => now()->toIso8601String(),
                 'role_id'        => null,
+                // Null when Ratting Manager cannot answer for the corporation.
+                'ratting_gone_quiet' => $goneQuiet === null ? null : $quietPlayer !== null,
+                'ratting_last_tick'  => $quietPlayer['last_tick'] ?? null,
             ]);
         }
+    }
+
+    private function goneQuietList(int $corporationId): ?array
+    {
+        if (! array_key_exists($corporationId, $this->goneQuiet)) {
+            try {
+                $this->goneQuiet[$corporationId] = app(RattingManagerService::class)->corpGoneQuiet($corporationId);
+            } catch (\Throwable $e) {
+                $this->goneQuiet[$corporationId] = null;
+            }
+        }
+
+        return $this->goneQuiet[$corporationId];
     }
 
     // ------------------------------------------------------------------
@@ -649,13 +679,13 @@ class DetectWalletAlerts implements ShouldQueue
         ];
     }
 
-    private function contributionDropEmbed(string $characterName, int $characterId, float $priorAvg, float $recentAvg): array
+    private function contributionDropEmbed(string $characterName, int $characterId, float $priorAvg, float $recentAvg, ?array $quietPlayer = null): array
     {
         $dropPct = $priorAvg > 0
             ? max(0.0, (1.0 - ($recentAvg / $priorAvg)) * 100.0)
             : 0.0;
 
-        return [
+        $embed = [
             'title'       => 'Member Contribution Drop',
             'description' => '**' . $characterName . '** (ID ' . $characterId . ') contributions dropped from '
                             . number_format($priorAvg, 2) . ' ISK to '
@@ -681,6 +711,19 @@ class DetectWalletAlerts implements ShouldQueue
             ],
             'footer'      => ['text' => 'Corp Wallet Manager'],
         ];
+
+        if ($quietPlayer !== null) {
+            $lastTick = $quietPlayer['last_tick'] ?? null;
+            $embed['fields'][] = [
+                'name'   => 'Ratting',
+                'value'  => 'On Ratting Manager\'s Gone quiet list'
+                    . ($lastTick ? ', last ratted ' . substr((string) $lastTick, 0, 16) . ' EVE' : '')
+                    . (! empty($quietPlayer['gone']) ? '. Has left the corporation.' : '.'),
+                'inline' => false,
+            ];
+        }
+
+        return $embed;
     }
 
     private function unusualRecipientEmbed($row, string $corpName, string $recipientName, string $recipientType): array

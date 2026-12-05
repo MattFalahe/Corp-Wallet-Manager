@@ -2310,6 +2310,62 @@ class WalletController extends Controller
     }
 
     /**
+     * The viewer's ratting for the selected corporation, from Ratting
+     * Manager through Manager Core. Ratting Manager groups characters by
+     * SeAT user itself, so asking for the main is enough to get every alt.
+     */
+    public function personalRatting(Request $request)
+    {
+        try {
+            $service = app(\CorpWalletManager\Services\RattingManagerService::class);
+            if (! $service->isAvailable()) {
+                return response()->json(['available' => false]);
+            }
+
+            $corporationId = $this->getCorporationId($request);
+            $characterIds = $this->viewerOwnedCharacterIds();
+            $months = in_array((int) $request->get('months'), [1, 3, 6, 12], true) ? (int) $request->get('months') : 3;
+            if (! $corporationId || empty($characterIds)) {
+                return response()->json(['available' => true, 'covered' => false, 'months' => $months]);
+            }
+
+            $mainCharacterId = (int) (DB::table('users')->where('id', (int) auth()->id())->value('main_character_id') ?? 0);
+            if ($mainCharacterId <= 0 || ! in_array($mainCharacterId, $characterIds, true)) {
+                $mainCharacterId = (int) $characterIds[0];
+            }
+
+            $summary = $service->playerSummary($mainCharacterId, (int) $corporationId, $months);
+            if ($summary === null) {
+                return response()->json(['available' => true, 'covered' => false, 'months' => $months]);
+            }
+
+            return response()->json([
+                'available'    => true,
+                'covered'      => true,
+                'months'       => $months,
+                'from'         => $summary['from'] ?? null,
+                'to'           => $summary['to'] ?? null,
+                'as_of'        => $summary['as_of'] ?? null,
+                'received'     => (float) ($summary['received'] ?? 0),
+                'bounty'       => (float) ($summary['bounty'] ?? 0),
+                'ess'          => (float) ($summary['ess'] ?? 0),
+                'estimated'    => (float) ($summary['estimated'] ?? 0),
+                'corp_tax'     => (float) ($summary['corp_tax'] ?? 0),
+                'ratted'       => (float) ($summary['ratted'] ?? 0),
+                'minutes'      => (int) ($summary['minutes'] ?? 0),
+                'active_days'  => (int) ($summary['active_days'] ?? 0),
+                'isk_per_hour' => (float) ($summary['isk_per_hour'] ?? 0),
+                'last_tick'    => $summary['last_tick'] ?? null,
+                'characters'   => count($summary['ratted_by'] ?? []),
+                'wallet_token' => (bool) ($summary['wallet_token'] ?? false),
+            ]);
+        } catch (\Exception $e) {
+            Log::error('personalRatting failed', ['error' => $e->getMessage()]);
+            return response()->json(['available' => false], 500);
+        }
+    }
+
+    /**
      * Personal milestone ladder for the viewer in this corp. Reads
      * `corpwalletmanager_member_milestone_state.highest_milestone_isk`
      * for the viewer's characters, surfaces the rungs reached + the

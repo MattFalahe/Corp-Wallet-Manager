@@ -981,6 +981,16 @@ class DiagnosticController extends Controller
             $checks[] = $this->result('info', 'HR Manager', 'Not installed - contribution capabilities are still registered, just unused');
         }
 
+        // Ratting Manager - read through Manager Core's bridge, found the
+        // same way the pages find it.
+        if (app(\CorpWalletManager\Services\RattingManagerService::class)->isAvailable()) {
+            $checks[] = $this->result('info', 'Ratting Manager', 'Detected through Manager Core - My Ratting, Expected Cut vs Landed and Gone quiet context show for the corporations it tracks');
+        } elseif (class_exists(\RattingManager\RattingManagerServiceProvider::class)) {
+            $checks[] = $this->result('warn', 'Ratting Manager', 'Installed, but its figures cannot be read - that needs Manager Core and Ratting Manager 1.0.1 or newer');
+        } else {
+            $checks[] = $this->result('info', 'Ratting Manager', 'Not installed');
+        }
+
         // Structure Manager - CWM does not consume SM today, but this
         // row signals that the rest of the suite is present.
         if (class_exists(\StructureManager\StructureManagerServiceProvider::class)) {
