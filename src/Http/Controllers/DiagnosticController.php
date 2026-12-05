@@ -1342,6 +1342,13 @@ class DiagnosticController extends Controller
             'matching_webhooks'     => $matchingWebhooks,
             'published_events'      => $publishedEvents,
             'party_names'           => $partyNames,
+            // Bounty, ESS and mission rows the scan passed before 3.0.3 keep
+            // the attribution they were counted with, second party unread.
+            'pre_second_party'      => in_array($row->ref_type ?? null, [
+                    'bounty_prizes', 'bounty_prize', 'bounty_prize_corporation_tax', 'ess_escrow_transfer',
+                    'agent_mission_reward', 'agent_mission_time_bonus_reward',
+                    'agent_mission_reward_corporation_tax', 'agent_mission_time_bonus_reward_corporation_tax',
+                ], true) && (int) $row->internal_id <= $service->secondPartyFrom(),
         ];
     }
 

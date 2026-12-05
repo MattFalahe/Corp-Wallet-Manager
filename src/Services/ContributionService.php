@@ -68,6 +68,11 @@ class ContributionService
     /** corpwalletmanager_settings key holding the contribution scan watermark. */
     private const WATERMARK_KEY = 'contributions_last_internal_id';
 
+    /** Journal internal_id after which the pilot is read from second_party_id; see secondPartyFrom(). */
+    private const SECOND_PARTY_FROM_KEY = 'contributions_second_party_from_internal_id';
+
+    private ?int $secondPartyFrom = null;
+
     // ------------------------------------------------------------------
     // Classification
     // ------------------------------------------------------------------
@@ -104,10 +109,10 @@ class ContributionService
             case 'bounty_prize_corporation_tax':
                 // For CORP wallets the first_party_id on a bounty entry is
                 // the NPC pirate's faction (e.g. 1000125 = Caldari Navy),
-                // not the ratting member. CCP wallet journal v3+ exposes
-                // the actual ratter in context_id when context_id_type =
-                // 'character_id'; prefer that. Fall back to first_party_id
-                // only when it is plausibly a real character (>= 90M IDs).
+                // not the ratting member, and context_id holds the system.
+                // The ratter is second_party_id. A character in context_id
+                // still wins, and first_party_id is the last resort, only
+                // when it is plausibly a real character (>= 90M IDs).
                 // bounty_prize_corporation_tax is an alternate ref_type
                 // CCP uses for the corp's tax slice in some scenarios;
                 // same shape, same handling.
@@ -122,7 +127,7 @@ class ContributionService
             case 'agent_mission_reward_corporation_tax':
             case 'agent_mission_time_bonus_reward_corporation_tax':
                 // Same shape as bounties for corp wallets: first_party is
-                // the agent NPC, the running character is in context_id.
+                // the agent NPC, the running character is second_party.
                 // The *_corporation_tax variants are the corp tax slice
                 // versions of the same activity.
                 $runner = $this->preferContextCharacter($row, (int) ($row->first_party_id ?? 0));
@@ -134,16 +139,15 @@ class ContributionService
             case 'ess_escrow_transfer':
                 // ESS escrow pays the ratter the bulk of the bounty later;
                 // the corp wallet entry is the corp's small recurring cut
-                // (similar to bounty tax). CCP doesn't structure the
-                // ratter on party ids or context_id for ESS; the only
-                // reliable signal is the description, which is
-                // "Encounter Surveillance System in {system} transferred
-                // funds to {character}". Skip member-affiliation check —
-                // ESS pays out from ratting in our corp's systems, so the
-                // ratter is by definition associated with this corp's
-                // activity (even alts of allies counted; trust the ratter
-                // attribution from the description).
-                $essRatter = $this->lookupCharacterByDescriptionName(
+                // (similar to bounty tax). The ratter is second_party_id,
+                // and the description names them too: "Encounter
+                // Surveillance System in {system} transferred funds to
+                // {character}". The name only resolves for characters SeAT
+                // already knows, so it is the fallback. Skip the member
+                // check: ESS pays out from ratting in our corp's systems,
+                // so the ratter is by definition associated with this
+                // corp's activity (even alts of allies counted).
+                $essRatter = $this->secondPartyPilot($row) ?? $this->lookupCharacterByDescriptionName(
                     $row,
                     '/transferred funds to (.+)$/',
                     false
@@ -217,12 +221,12 @@ class ContributionService
     }
 
     /**
-     * Resolve the "real" character on a journal row that may have an NPC
-     * id in first_party. Prefers row.context_id when context_id_type =
-     * 'character_id'; falls back to $rawFirstParty only when that id is
-     * itself in the player range (>= 90M). Returns null when neither
-     * source yields a player id — caller should skip the row in that case
-     * rather than mis-attribute to an NPC.
+     * Resolve the "real" character on a journal row that has an NPC id in
+     * first_party. Prefers row.context_id when context_id_type =
+     * 'character_id', then second_party_id (see secondPartyPilot), and
+     * falls back to $rawFirstParty only when that id is itself in the
+     * player range (>= 90M). Returns null when no source yields a player
+     * id, so the caller skips the row rather than mis-attribute it to an NPC.
      */
     private function preferContextCharacter($row, int $rawFirstParty): ?int
     {
@@ -232,10 +236,52 @@ class ContributionService
         if ($contextType === 'character_id' && $contextId) {
             return (int) $contextId;
         }
+        $secondParty = $this->secondPartyPilot($row);
+        if ($secondParty !== null) {
+            return $secondParty;
+        }
         if ($rawFirstParty >= 90_000_000) {
             return $rawFirstParty;
         }
         return null;
+    }
+
+    /**
+     * The pilot on a bounty, ESS or mission row of the corp journal, where
+     * CCP names them as second party. Before 3.0.3 the classifier never
+     * read it, so these rows mostly went uncounted. Rows the scan had
+     * already passed when 3.0.3 arrived stay as they were counted, so a
+     * contributions backfill rebuilds those months unchanged.
+     */
+    private function secondPartyPilot($row): ?int
+    {
+        $pilot = (int) ($row->second_party_id ?? 0);
+        if ($pilot < 90_000_000 || $pilot === (int) ($row->corporation_id ?? 0)) {
+            return null;
+        }
+        if (isset($row->internal_id) && (int) $row->internal_id <= $this->secondPartyFrom()) {
+            return null;
+        }
+        return $pilot;
+    }
+
+    /**
+     * The journal internal_id up to which rows keep the pre-3.0.3
+     * attribution: the scan watermark the first time 3.0.3 runs, or 0 on
+     * an install that had scanned nothing yet. Stored once, never moved.
+     */
+    public function secondPartyFrom(): int
+    {
+        if ($this->secondPartyFrom === null) {
+            $stored = Settings::getSetting(self::SECOND_PARTY_FROM_KEY);
+            if ($stored === null || $stored === '') {
+                $stored = $this->getWatermark() ?? 0;
+                Settings::setSetting(self::SECOND_PARTY_FROM_KEY, $stored);
+            }
+            $this->secondPartyFrom = (int) $stored;
+        }
+
+        return $this->secondPartyFrom;
     }
 
     /**
@@ -660,6 +706,9 @@ class ContributionService
 
     public function setWatermark(int $watermark): void
     {
+        // Fixed before the first watermark lands, or an install that had
+        // scanned nothing would read its own history the pre-3.0.3 way.
+        $this->secondPartyFrom();
         Settings::setSetting(self::WATERMARK_KEY, $watermark);
     }
 

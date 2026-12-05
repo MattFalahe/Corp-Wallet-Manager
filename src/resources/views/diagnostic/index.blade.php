@@ -911,6 +911,9 @@
                                 <tr><th style="padding-left:18px;">Bucket</th><td><strong>{{ $walletTrace['classification']['bucket'] }}</strong></td></tr>
                                 <tr><th style="padding-left:18px;">Effect on cache</th><td>Increments <code>{{ $walletTrace['classification']['bucket'] }}_amount</code> by {{ number_format(abs((float) $row['amount']), 2) }} on row (corp {{ $row['corporation_id'] }}, character {{ $walletTrace['classification']['character_id'] }}, period {{ $walletTrace['period'] }}).</td></tr>
                             @endif
+                            @if(! empty($walletTrace['pre_second_party']))
+                                <tr><th style="padding-left:18px;">Counted as before 3.0.3</th><td>This row came in before Corp Wallet Manager 3.0.3, which reads the pilot from the second party. It keeps the attribution it was counted with, so a contributions backfill rebuilds its month unchanged.</td></tr>
+                            @endif
                             <tr><th style="padding-left:18px;">MM tax-code match</th><td>{{ $walletTrace['tax_code_match'] ?? ($walletTrace['mm_installed'] ? 'No match (this entry would be voluntary, not tax)' : 'MM not installed - tax/voluntary split unavailable') }}</td></tr>
                         </tbody>
                     </table>
