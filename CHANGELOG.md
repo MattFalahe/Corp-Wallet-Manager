@@ -10,8 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Corp Wallet Manager announces itself to Manager Core.** With Manager Core 1.2.1 or newer, its Diagnostics shows which version is installed and when it last checked in, and its Watchdog warns if Corp Wallet Manager stops loading or a link to it breaks. With an older Manager Core nothing is sent.
+- **Tax compliance counts a Mining Manager bill waived in part for what is left to pay.** Mining Manager 3.0.1 lets a director waive part of a bill and collect the rest. Compliance compared what was paid with the whole bill, so a bill half waived and paid in full would have read as half paid. This reaches Top Contributors' Tax Payment column, `contribution.getCharacterTaxCompliance` and the `member.tax.compliance_dropped` check. With an older Mining Manager nothing changes.
+- **Background jobs that fail wait before they retry.** A retried job now waits a minute, and five minutes before a third try, instead of starting again at once.
 
 ### Fixed
+
+- **On PHP 8.1 the wallet, reports, settings and Help pages stopped with a fatal error**, on every release since 3.0.0. The check on which corporation you may view held a constant in a trait, which PHP only allows from 8.2. PHP 8.2 and newer were never affected.
+- **A long contributions backfill, data export or personal wallet run could be started a second time while it was still running.** Their time limit was 30 minutes, past the 16 minutes after which the queue hands a job it thinks is stuck to another worker. They stop at 15 minutes now. A contributions backfill too big for that runs from `corpwalletmanager:backfill-contributions`, which has no time limit, and an export stopped at the limit shows as Failed in Settings instead of staying on Processing.
 
 - **A deleted or let-off Mining Manager bill marked a member down for tax compliance.** Compliance read every bill in Mining Manager's table, including ones a director deleted or let off as waived or exempted, which Mining Manager counts as never billed. Read as owed and unpaid, they lowered the member's compliance here, in HR Manager through `contribution.getCharacterTaxCompliance`, and in the `member.tax.compliance_dropped` check. They are left out now.
 - **Part payments of a Mining Manager bill were counted as voluntary donations.** Telling a tax payment from a donation relied on the payment Mining Manager last recorded on a bill, so the earlier payments of a bill paid in parts, and a transfer split across bills or kept as credit, counted as voluntary unless the reason carried the tax code. Every payment Mining Manager took as tax is recognised now, for journal rows read from the update on. Rows already counted keep their bucket.
