@@ -2491,10 +2491,10 @@ class ContributionService
      * semantics), and reports per-period compliance. owed and paid cover
      * only bills that are paid or past due (see mmCountedTaxes);
      * not_yet_due is what the period's other bills ask for. consecutive_overdue
-     * counts how many trailing periods (starting from the most recent)
-     * have something owed AND less than that paid, stopping at
-     * the first fully-paid or zero-owed period and stepping over a period
-     * whose only bills are not due yet. overall_compliance_pct
+     * counts how many trailing periods (starting from the most recent one
+     * with something owed) have something owed AND less than that paid,
+     * stopping at the first fully-paid or zero-owed period and stepping
+     * over a period whose only bills are not due yet. overall_compliance_pct
      * is paid/owed*100 across the whole window (100 when owed = 0).
      *
      * Return shape:
@@ -2562,14 +2562,20 @@ class ContributionService
 
             // Count the run of trailing-most periods with owed > 0 and
             // paid < owed. Stop at the first fully-paid or zero-owed
-            // period. $byPeriod is newest-first, so we walk forward.
+            // period after the run starts. $byPeriod is newest-first, so
+            // we walk forward.
             $consecutiveOverdue = 0;
+            $runStarted = false;
             foreach ($byPeriod as $entry) {
                 // Only bills not due yet: neither paid nor late, so the run
-                // carries on past it rather than ending there.
-                if ($entry['owed'] <= 0.0 && $entry['not_yet_due'] > 0.0) {
+                // carries on past it rather than ending there. The newest
+                // months have nothing owed until their bills come in, which
+                // is after they end, so the run starts at the first month
+                // with something owed instead of ending before it.
+                if ($entry['owed'] <= 0.0 && ($entry['not_yet_due'] > 0.0 || ! $runStarted)) {
                     continue;
                 }
+                $runStarted = true;
                 if ($entry['owed'] > 0.0 && $entry['paid'] < $entry['owed']) {
                     $consecutiveOverdue++;
                 } else {
