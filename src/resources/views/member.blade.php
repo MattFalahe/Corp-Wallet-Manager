@@ -517,7 +517,7 @@
                             <i class="fas fa-spinner fa-spin"></i> Loading compliance...
                         </div>
                         <div id="mm-compliance-empty" style="display:none;">
-                            <p class="text-muted mb-0">No mining tax owed this month.</p>
+                            <p class="text-muted mb-0" id="mm-compliance-empty-text">No mining tax owed this month.</p>
                         </div>
                         <div id="mm-compliance-body" style="display:none;">
                             <div class="progress" style="height: 28px;">
@@ -2021,6 +2021,15 @@ function loadPersonalMmCompliance() {
             const compliance = data.compliance_pct;
 
             if (owed <= 0) {
+                // A bill counts once it is paid or past due, so one still open
+                // reads as not due yet rather than as nothing owed.
+                const notYetDue = parseFloat(data.amount_not_yet_due || 0);
+                const emptyText = document.getElementById('mm-compliance-empty-text');
+                if (emptyText) {
+                    emptyText.textContent = notYetDue > 0
+                        ? 'Nothing overdue this month. ' + formatISK(notYetDue, true) + ' is billed and not due yet.'
+                        : 'No mining tax owed this month.';
+                }
                 if (empty) empty.style.display = '';
                 if (body) body.style.display = 'none';
                 return;

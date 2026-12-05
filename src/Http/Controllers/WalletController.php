@@ -2239,6 +2239,7 @@ class WalletController extends Controller
                     'mm_available'   => true,
                     'amount_owed'    => 0.0,
                     'amount_paid'    => 0.0,
+                    'amount_not_yet_due' => 0.0,
                     'compliance_pct' => null,
                     'consecutive_overdue_periods' => 0,
                     'breakdown_by_character' => [],
@@ -2247,6 +2248,7 @@ class WalletController extends Controller
 
             $totalOwed = 0.0;
             $totalPaid = 0.0;
+            $totalNotYetDue = 0.0;
             $worstConsecutive = 0;
             $breakdown = [];
 
@@ -2273,6 +2275,7 @@ class WalletController extends Controller
                 $paid = (float) ($currentSlot['paid'] ?? 0);
                 $totalOwed += $owed;
                 $totalPaid += $paid;
+                $totalNotYetDue += (float) ($currentSlot['not_yet_due'] ?? 0);
                 $worstConsecutive = max($worstConsecutive, (int) ($result['consecutive_overdue'] ?? 0));
 
                 $charName = (string) (DB::table('character_infos')->where('character_id', $cid)->value('name') ?? ('Character ' . $cid));
@@ -2295,6 +2298,7 @@ class WalletController extends Controller
                 'mm_available'                 => true,
                 'amount_owed'                  => $totalOwed,
                 'amount_paid'                  => $totalPaid,
+                'amount_not_yet_due'           => $totalNotYetDue,
                 'compliance_pct'               => $compliancePct,
                 'consecutive_overdue_periods'  => $worstConsecutive,
                 'breakdown_by_character'       => $breakdown,

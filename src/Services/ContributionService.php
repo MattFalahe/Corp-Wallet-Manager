@@ -37,6 +37,12 @@ class ContributionService
     /** Cached flag: can MM bills be waived in part yet (mining_taxes.waived_amount)? */
     private ?bool $mmPartWaiverColumn = null;
 
+    /** Cached column list of mining_taxes, for the due-date columns older MM may lack. */
+    private ?array $mmTaxColumns = null;
+
+    /** Cached Mining Manager grace days, for bills stored without a due date. */
+    private ?int $mmGraceDays = null;
+
     /**
      * In-memory cache for description-parsed name lookups. Keyed by
      * "name|corp_id" or "name|*"; value is the resolved character_id or
@@ -312,7 +318,7 @@ class ContributionService
     }
 
     /**
-     * Mining Manager's bills that count toward tax compliance. A bill a
+     * Mining Manager's bills a member was asked to pay. A bill a
      * director deleted, or let off as waived or exempted, counts as never
      * billed in Mining Manager; read as owed and unpaid it marked the member
      * down for a bill nobody was asked to pay. The query builder does not skip
@@ -323,6 +329,77 @@ class ContributionService
         return DB::table('mining_taxes')
             ->whereNull('deleted_at')
             ->whereNotIn('status', ['waived', 'exempted']);
+    }
+
+    /**
+     * The billed taxes that count toward compliance: paid, or past due. A bill
+     * not due yet is neither paid nor late, so it stays out until its due date
+     * passes; read as unpaid, it marked a member down the day the bill arrived.
+     */
+    private function mmCountedTaxes(): \Illuminate\Database\Query\Builder
+    {
+        return $this->mmBilledTaxes()->where(fn ($q) => $this->mmPaidOrPastDue($q));
+    }
+
+    /** Billed taxes still inside their time to pay. */
+    private function mmNotYetDueTaxes(): \Illuminate\Database\Query\Builder
+    {
+        return $this->mmBilledTaxes()->whereNot(fn ($q) => $this->mmPaidOrPastDue($q));
+    }
+
+    /**
+     * Mining Manager's own overdue rule (MiningTax::isOverdue), so both plugins
+     * agree on who is late: a bill is late once its due date has ended, paying
+     * on the day itself being on time. A bill stored without a due date is due
+     * at the end of its period plus Mining Manager's grace days.
+     */
+    private function mmPaidOrPastDue(\Illuminate\Database\Query\Builder $q): void
+    {
+        $columns = $this->mmTaxColumns ??= Schema::getColumnListing('mining_taxes');
+        $has = fn (string $column) => in_array($column, $columns, true);
+
+        $today = now()->toDateString();
+        // End of period + grace before today, so end of period before today - grace.
+        $periodEndCutoff = now()->subDays($this->mmGraceDays());
+
+        $q->whereIn('status', ['paid', 'overdue']);
+
+        if ($has('due_date')) {
+            $q->orWhere(fn ($q) => $q->whereNotNull('due_date')->where('due_date', '<', $today));
+        }
+
+        $q->orWhere(function ($q) use ($has, $periodEndCutoff) {
+            if ($has('due_date')) {
+                $q->whereNull('due_date');
+            }
+            $q->where(function ($q) use ($has, $periodEndCutoff) {
+                $monthBefore = $periodEndCutoff->copy()->startOfMonth()->toDateString();
+                if ($has('period_end')) {
+                    $q->where('period_end', '<', $periodEndCutoff->toDateString())
+                        ->orWhere(fn ($q) => $q->whereNull('period_end')->where('month', '<', $monthBefore));
+                } else {
+                    $q->where('month', '<', $monthBefore);
+                }
+            });
+        });
+    }
+
+    /** Mining Manager's grace days, read the way MiningTax::effectiveDueDate() reads them. */
+    private function mmGraceDays(): int
+    {
+        if ($this->mmGraceDays === null) {
+            $days = (int) config('mining-manager.tax_payment.grace_period_days', 7);
+            $settings = \MiningManager\Services\Configuration\SettingsManagerService::class;
+            if (class_exists($settings)) {
+                try {
+                    $days = (int) app($settings)->getSetting('exemptions.grace_period_days', $days);
+                } catch (\Throwable $e) {
+                    // Settings unreadable: keep Mining Manager's default.
+                }
+            }
+            $this->mmGraceDays = max(0, min(365, $days));
+        }
+        return $this->mmGraceDays;
     }
 
     /**
@@ -1822,7 +1899,7 @@ class ContributionService
             $monthStart = $period . '-01';
             $monthEnd   = date('Y-m-t', strtotime($monthStart));
 
-            $rows = $this->mmBilledTaxes()
+            $rows = $this->mmCountedTaxes()
                 ->whereIn('character_id', $characterIds)
                 ->whereBetween('period_start', [$monthStart, $monthEnd])
                 ->selectRaw('character_id, SUM(' . $this->mmAmountDueSql() . ') AS owed, SUM(amount_paid) AS paid')
@@ -2214,7 +2291,7 @@ class ContributionService
         // periods are 'Y-m' strings; the lexicographic min is the earliest.
         $earliest = min($periods) . '-01';
 
-        $rows = $this->mmBilledTaxes()
+        $rows = $this->mmCountedTaxes()
             ->whereIn('character_id', $characterIds)
             ->where('period_start', '>=', $earliest)
             ->selectRaw('character_id, SUM(' . $this->mmAmountDueSql() . ') AS owed, SUM(amount_paid) AS paid')
@@ -2362,17 +2439,20 @@ class ContributionService
      *
      * Iterates the trailing periods, looks up MM tax rows per period
      * (period_start within the calendar month, matching getMmTaxBatch's
-     * semantics), and reports per-period compliance. consecutive_overdue
+     * semantics), and reports per-period compliance. owed and paid cover
+     * only bills that are paid or past due (see mmCountedTaxes);
+     * not_yet_due is what the period's other bills ask for. consecutive_overdue
      * counts how many trailing periods (starting from the most recent)
      * have something owed AND less than that paid, stopping at
-     * the first fully-paid or zero-owed period. overall_compliance_pct
+     * the first fully-paid or zero-owed period and stepping over a period
+     * whose only bills are not due yet. overall_compliance_pct
      * is paid/owed*100 across the whole window (100 when owed = 0).
      *
      * Return shape:
      *   character_id, corporation_id, months,
      *   total_owed, total_paid,
      *   overall_compliance_pct, consecutive_overdue,
-     *   by_period: [{period, owed, paid, compliance_pct}, ...] newest-first
+     *   by_period: [{period, owed, paid, compliance_pct, not_yet_due}, ...] newest-first
      */
     public function getCharacterTaxCompliance(int $characterId, int $corporationId, int $months = 6): ?array
     {
@@ -2390,11 +2470,23 @@ class ContributionService
             $totalOwed = 0.0;
             $totalPaid = 0.0;
 
+            // Few bills are open at once, so one query for the window, bucketed here.
+            $notYetDue = [];
+            $openBills = $this->mmNotYetDueTaxes()
+                ->where('character_id', $characterId)
+                ->where('period_start', '>=', min($periods) . '-01')
+                ->selectRaw('period_start, ' . $this->mmAmountDueSql() . ' AS due')
+                ->get();
+            foreach ($openBills as $bill) {
+                $key = substr((string) $bill->period_start, 0, 7);
+                $notYetDue[$key] = ($notYetDue[$key] ?? 0.0) + (float) $bill->due;
+            }
+
             foreach ($periods as $p) {
                 $monthStart = $p . '-01';
                 $monthEnd   = date('Y-m-t', strtotime($monthStart));
 
-                $row = $this->mmBilledTaxes()
+                $row = $this->mmCountedTaxes()
                     ->where('character_id', $characterId)
                     ->whereBetween('period_start', [$monthStart, $monthEnd])
                     ->selectRaw('SUM(' . $this->mmAmountDueSql() . ') AS owed, SUM(amount_paid) AS paid')
@@ -2415,6 +2507,7 @@ class ContributionService
                     'owed'           => $owed,
                     'paid'           => $paid,
                     'compliance_pct' => (float) $compliancePct,
+                    'not_yet_due'    => (float) ($notYetDue[$p] ?? 0.0),
                 ];
             }
 
@@ -2423,6 +2516,11 @@ class ContributionService
             // period. $byPeriod is newest-first, so we walk forward.
             $consecutiveOverdue = 0;
             foreach ($byPeriod as $entry) {
+                // Only bills not due yet: neither paid nor late, so the run
+                // carries on past it rather than ending there.
+                if ($entry['owed'] <= 0.0 && $entry['not_yet_due'] > 0.0) {
+                    continue;
+                }
                 if ($entry['owed'] > 0.0 && $entry['paid'] < $entry['owed']) {
                     $consecutiveOverdue++;
                 } else {
@@ -2531,7 +2629,7 @@ class ContributionService
             // inside the range (matches the weekly-billing edge case
             // noted on getMmTaxBatch — periods crossing a range boundary
             // are attributed to whichever side period_start lands on).
-            $rows = $this->mmBilledTaxes()
+            $rows = $this->mmCountedTaxes()
                 ->whereIn('character_id', $characterIds)
                 ->whereBetween('period_start', [$fromStr, $toStr])
                 ->selectRaw('character_id, SUM(' . $this->mmAmountDueSql() . ') AS owed, SUM(amount_paid) AS paid')
