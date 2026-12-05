@@ -34,6 +34,9 @@ class ContributionService
     /** Cached flag: does MM's payment claims table exist yet? */
     private ?bool $mmClaimsTable = null;
 
+    /** Cached flag: can MM bills be waived in part yet (mining_taxes.waived_amount)? */
+    private ?bool $mmPartWaiverColumn = null;
+
     /**
      * In-memory cache for description-parsed name lookups. Keyed by
      * "name|corp_id" or "name|*"; value is the resolved character_id or
@@ -320,6 +323,21 @@ class ContributionService
         return DB::table('mining_taxes')
             ->whereNull('deleted_at')
             ->whereNotIn('status', ['waived', 'exempted']);
+    }
+
+    /**
+     * What a Mining Manager bill asks the member to pay, as SQL to sum: the
+     * bill less any part a director waived. Part waivers came in Mining
+     * Manager 3.0.1; summing amount_owed alone read a bill half waived and
+     * paid in full as half paid. Older Mining Manager has no column for it.
+     */
+    private function mmAmountDueSql(): string
+    {
+        $this->mmPartWaiverColumn ??= Schema::hasColumn('mining_taxes', 'waived_amount');
+
+        return $this->mmPartWaiverColumn
+            ? '(amount_owed - COALESCE(waived_amount, 0))'
+            : 'amount_owed';
     }
 
     /** Checked once per instance: isMmTaxPayment can run for every donation row. */
@@ -1807,7 +1825,7 @@ class ContributionService
             $rows = $this->mmBilledTaxes()
                 ->whereIn('character_id', $characterIds)
                 ->whereBetween('period_start', [$monthStart, $monthEnd])
-                ->selectRaw('character_id, SUM(amount_owed) AS owed, SUM(amount_paid) AS paid')
+                ->selectRaw('character_id, SUM(' . $this->mmAmountDueSql() . ') AS owed, SUM(amount_paid) AS paid')
                 ->groupBy('character_id')
                 ->get();
 
@@ -2199,7 +2217,7 @@ class ContributionService
         $rows = $this->mmBilledTaxes()
             ->whereIn('character_id', $characterIds)
             ->where('period_start', '>=', $earliest)
-            ->selectRaw('character_id, SUM(amount_owed) AS owed, SUM(amount_paid) AS paid')
+            ->selectRaw('character_id, SUM(' . $this->mmAmountDueSql() . ') AS owed, SUM(amount_paid) AS paid')
             ->groupBy('character_id')
             ->get();
 
@@ -2346,7 +2364,7 @@ class ContributionService
      * (period_start within the calendar month, matching getMmTaxBatch's
      * semantics), and reports per-period compliance. consecutive_overdue
      * counts how many trailing periods (starting from the most recent)
-     * have amount_owed > 0 AND amount_paid < amount_owed, stopping at
+     * have something owed AND less than that paid, stopping at
      * the first fully-paid or zero-owed period. overall_compliance_pct
      * is paid/owed*100 across the whole window (100 when owed = 0).
      *
@@ -2379,7 +2397,7 @@ class ContributionService
                 $row = $this->mmBilledTaxes()
                     ->where('character_id', $characterId)
                     ->whereBetween('period_start', [$monthStart, $monthEnd])
-                    ->selectRaw('SUM(amount_owed) AS owed, SUM(amount_paid) AS paid')
+                    ->selectRaw('SUM(' . $this->mmAmountDueSql() . ') AS owed, SUM(amount_paid) AS paid')
                     ->first();
 
                 $owed = (float) ($row->owed ?? 0);
@@ -2516,7 +2534,7 @@ class ContributionService
             $rows = $this->mmBilledTaxes()
                 ->whereIn('character_id', $characterIds)
                 ->whereBetween('period_start', [$fromStr, $toStr])
-                ->selectRaw('character_id, SUM(amount_owed) AS owed, SUM(amount_paid) AS paid')
+                ->selectRaw('character_id, SUM(' . $this->mmAmountDueSql() . ') AS owed, SUM(amount_paid) AS paid')
                 ->groupBy('character_id')
                 ->get();
 
