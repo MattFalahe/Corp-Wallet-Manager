@@ -31,11 +31,14 @@ class ComputePersonalWalletAggregates implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    /** @var int  30 minutes; the largest installs we've measured stay well inside this. */
-    public $timeout = 1800;
+    /** @var int  Under the queue's 960s retry_after, so a slow run is never started twice at once. */
+    public $timeout = 900;
 
     /** @var int */
     public $tries = 3;
+
+    /** @var int[] */
+    public $backoff = [60, 300];
 
     /** @var int|null  rebuild trailing N months when non-null */
     private ?int $backfillMonths;

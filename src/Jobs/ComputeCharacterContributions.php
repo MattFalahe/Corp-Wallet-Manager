@@ -34,6 +34,9 @@ class ComputeCharacterContributions implements ShouldQueue
     /** @var int */
     public $tries = 1;
 
+    /** Unused while $tries is 1; there so raising it never retries straight away. */
+    public $backoff = [60];
+
     /** Max journal rows handled per run; the rest roll forward to the next run. */
     private const BATCH_CAP = 10000;
 

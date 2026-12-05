@@ -27,6 +27,7 @@ class ComputeDailyPrediction implements ShouldQueue
     protected $corporationId;
     public $timeout = 600; // 10 minutes for complex calculations
     public $tries = 3;
+    public $backoff = [60, 300];
 
     public function __construct($corporationId = null)
     {

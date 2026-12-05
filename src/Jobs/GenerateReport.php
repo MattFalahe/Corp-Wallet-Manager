@@ -25,6 +25,7 @@ class GenerateReport implements ShouldQueue
 
     public $timeout = 300;
     public $tries = 1;
+    public $backoff = [60]; // only used if $tries is raised
 
     protected $corporationId;
     protected $reportType;

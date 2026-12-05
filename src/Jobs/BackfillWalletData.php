@@ -26,6 +26,7 @@ class BackfillWalletData implements ShouldQueue
     
     public $timeout = 300;
     public $tries = 3;
+    public $backoff = [60, 300];
 
     public function __construct($corporationId = null, $monthsLimit = null, $specificYear = null, $specificMonth = null)
     {

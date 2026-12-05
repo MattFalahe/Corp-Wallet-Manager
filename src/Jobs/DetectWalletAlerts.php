@@ -65,6 +65,9 @@ class DetectWalletAlerts implements ShouldQueue
      */
     public $tries = 1;
 
+    /** Unused while $tries is 1; there so raising it never retries straight away. */
+    public $backoff = [60];
+
     /**
      * Maximum large transactions handled in a single run. A larger burst
      * (e.g. a fresh backfill) rolls forward to subsequent runs.
