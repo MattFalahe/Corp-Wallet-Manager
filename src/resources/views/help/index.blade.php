@@ -904,6 +904,9 @@
                 <h4>{{ trans('corpwalletmanager::help.integrations_hr_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h4>
                 <p>{!! trans('corpwalletmanager::help.integrations_hr_desc') !!}</p>
 
+                <h4>{{ trans('corpwalletmanager::help.integrations_rm_title') }}</h4>
+                <p>{!! trans('corpwalletmanager::help.integrations_rm_desc') !!}</p>
+
                 <h4>{{ trans('corpwalletmanager::help.integrations_standalone_title') }}</h4>
                 <p>{!! trans('corpwalletmanager::help.integrations_standalone_desc') !!}</p>
 

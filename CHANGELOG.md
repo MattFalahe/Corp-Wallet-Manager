@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Ratting Manager's figures, through Manager Core.** With Ratting Manager 1.0.1 or newer and Manager Core installed, Corp Wallet Manager reads Ratting Manager for the corporations it tracks. Without either, or for a corporation Ratting Manager does not track, none of this shows and nothing else changes.
+  - **My Ratting** on the member page's My Contribution tab: what the member received from ratting across all their characters, with bounties and ESS apart, the corporation's cut, time spent ratting, ISK per hour and when they last ratted, over the last 1, 3, 6 or 12 months.
+  - **Expected Cut vs Landed** on the director's Profit Attribution tab: the corporation's cut of ratting as Ratting Manager counts it, from the corporation journal and each pilot's own journal, against what the corporation journal holds over the last 1, 3 and 6 months, with bounties and ESS apart. A cut that pilots' journals show and the corporation journal does not points at the corporation's wallet updates in SeAT.
+  - **Gone quiet on contribution drops.** A Member Contribution Drop alert says when the member is on Ratting Manager's Gone quiet list, when they last ratted and whether they have left the corporation. `member.contribution.drop_detected` carries `ratting_gone_quiet` (null when Ratting Manager cannot answer for the corporation) and `ratting_last_tick`.
+
 ### Changed
 
 - **Corp Wallet Manager announces itself to Manager Core.** With Manager Core 1.2.1 or newer, its Diagnostics shows which version is installed and when it last checked in, and its Watchdog warns if Corp Wallet Manager stops loading or a link to it breaks. With an older Manager Core nothing is sent.
