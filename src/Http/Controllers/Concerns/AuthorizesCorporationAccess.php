@@ -18,7 +18,8 @@ use CorpWalletManager\Models\Settings;
  */
 trait AuthorizesCorporationAccess
 {
-    private const SESSION_KEY = 'corpwalletmanager.selected_corporation_id';
+    // A property because a trait cannot hold a constant before PHP 8.2.
+    private static string $sessionKey = 'corpwalletmanager.selected_corporation_id';
 
     private ?array $userCorporationIdsCache = null;
 
@@ -50,14 +51,14 @@ trait AuthorizesCorporationAccess
         // Per-user session selection (set via /api/set-corporation). Takes
         // precedence over the global setting so two users on different corps
         // don't race through the shared corpwalletmanager_settings row.
-        $sessionCorp = session(self::SESSION_KEY);
+        $sessionCorp = session(self::$sessionKey);
         if ($sessionCorp !== null && is_numeric($sessionCorp)) {
             $corpId = (int) $sessionCorp;
             if ($this->userCanAccessCorporation($corpId)) {
                 return $corpId;
             }
             // Stale session (e.g. user lost corp access) — drop it.
-            session()->forget(self::SESSION_KEY);
+            session()->forget(self::$sessionKey);
         }
 
         // Global admin-configured default, honored only if this user can see it.
@@ -91,7 +92,7 @@ trait AuthorizesCorporationAccess
         if (!$this->userCanAccessCorporation($corpId)) {
             return false;
         }
-        session([self::SESSION_KEY => $corpId]);
+        session([self::$sessionKey => $corpId]);
         return true;
     }
 
