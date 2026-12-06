@@ -1,8 +1,11 @@
 <?php
 
 return [
+    // Marks what the latest release adds; each release moves it to its own features.
+    'v3_badge' => 'NEW in v3.0.3',
+    'new_nav_badge' => 'New',
+
     // v3.0.0 - The Integration Era
-    'v3_badge' => 'NEW in v3.0.0',
     'whats_new_v3_title' => 'What\'s New in v3.0.0 - The Integration Era',
     'whats_new_v3_intro' => 'Corp Wallet Manager v3.0.0 brings CWM fully into the SeAT plugin suite. The Discord delivery layer is rebuilt around per-corporation webhooks with role mentions, per-report-type subscriptions, and delivery health tracking. A new hourly alert detector raises four classes of wallet alerts (large transactions, low balance, member contribution drops, unusual recipients) that flow to subscribed webhooks (standalone) and to Manager Core\'s cross-plugin EventBus (when MC is installed). A new per-character contribution cache classifies every journal row into a per-member bucket, surfaces as a Top Contributors leaderboard, a Profit Attribution by Activity dashboard, an Alliance Tax reconciliation tab, and 16 PluginBridge capabilities consumed by HR Manager for member assessment. <strong>CWM still works fully standalone</strong>; every cross-plugin integration is <code>class_exists</code>-guarded and additive.',
     'whats_new_v3_list' => '<p><strong>Headline features:</strong></p>
@@ -37,6 +40,7 @@ return [
     'search_placeholder' => 'Search documentation...',
     'overview' => 'Overview',
     'getting_started' => 'Getting Started',
+    'plugins' => 'Plugins & Ecosystem',
     'features' => 'Features Deep Dive',
     'director_tabs' => 'Director Tabs',
     'predictions' => 'Predictions',
@@ -79,7 +83,7 @@ return [
     'version_upgrade_recipe_note'    => 'Bringing the stack fully down (not just restart) clears the default Redis container, which flushes queued background jobs that may carry pre-v3 class FQNs. Container boot pulls the latest plugin via Composer, runs any new migrations, and re-seeds schedules automatically.',
     'version_source_composer'        => "Resolved via Composer's installed.json (preferred).",
     'version_source_constant'        => "Resolved via the CWM_VERSION constant (fallback for non-Composer installs).",
-    'version_source_hint'            => "Installed version comes from Composer's runtime metadata when available; the v3.0.2 release tag is hardcoded. No external HTTP calls.",
+    'version_source_hint'            => "Installed version comes from Composer's runtime metadata when available; the v3.0.3 release tag is hardcoded. No external HTTP calls.",
 
     // ============================================================
     // Welcome (sidebar entry 3)
@@ -93,7 +97,8 @@ return [
     // ============================================================
     // What's New in v3.0.0 (sidebar entry 4)
     // ============================================================
-    'whats_new_title' => "What's New in 3.0.0 - The Ecosystem Era",
+    'whats_new_title' => "What's New in v3",
+    'whats_new_tag' => 'The Ecosystem Era',
     'whats_new_intro' => '<p>v3.0.0 is the release where CWM stopped being a standalone wallet tool and became a member of the manager-suite ecosystem. The Discord delivery layer was rebuilt around per-corporation webhooks, the contribution cache was unlocked as a Top Contributors / Profit Attribution / Expense Attribution / Alliance Tax view stack, scheduling moved from hardcoded cron entries to an operator UI, and a fan-out of cross-plugin event publishing + PluginBridge capabilities + tax-signal linkage now connects CWM to Manager Core, HR Manager, and Mining Manager. Highlights below.</p>',
 
     'whats_new_section_ecosystem' => '<i class="fas fa-globe text-info"></i> &nbsp;Ecosystem Integration',
@@ -175,6 +180,26 @@ return [
 
     'upgrade_notes_title' => 'Upgrade Notes (v2 -> v3)',
     'upgrade_notes_body'  => 'Upgrading from v2.x is seamless schema-wise: the v3 migrations run additively on top of your existing tables, and the legacy single Discord webhook setting (<code>discord_webhook_url</code>) is folded into a first-class webhook row on upgrade. Alert thresholds default to <code>0</code> (disabled) so nothing alerts until you opt in via Settings -> Alert Thresholds. <strong>Two operator actions are required.</strong> First, bring the SeAT Docker stack down and back up (<code>docker compose -f docker-compose.yml -f docker-compose.mariadb.yml -f docker-compose.traefik.yml down &amp;&amp; docker compose -f docker-compose.yml -f docker-compose.mariadb.yml -f docker-compose.traefik.yml up -d</code>) to flush queued v2-namespaced jobs from Redis. The PHP namespace dropped its <code>Seat\\</code> prefix in this release, so any v2 job queued in Redis cannot deserialise after the rename; the default Redis container has no persistent volume so bringing the stack down clears the queue + cache + sessions in one shot. a plain restart is NOT sufficient. Second, run <code>docker exec -it seat-docker-front-1 php artisan corpwalletmanager:initialize</code> once the stack is back up. The command sequences every CWM cache-populating step in the right order with per-step progress bars (wallet backfill, division backfill, daily aggregation, predictions, contribution backfill, personal wallet aggregates backfill, milestone state recompute, wallet alert detection) and is idempotent so it is safe to re-run. Cross-plugin integration is string-keyed (PluginBridge capability names, MC topics, view aliases) so the namespace rename is internal only and no companion plugin needs an update.',
+
+    // ============================================================
+    // Recent changes: what the latest update of v3 changed that an
+    // operator can see. Earlier updates of v3 fold away inside it.
+    // ============================================================
+    'recent_changes_title' => 'In this update (3.0.3)',
+    'recent_changes_tag' => 'Ticks and Taxes',
+    'recent_changes_intro' => 'The changes in this release you will notice without going looking. <a href="https://github.com/MattFalahe/Corp-Wallet-Manager/blob/main/CHANGELOG.md" target="_blank" rel="noopener">The changelog</a> has the complete record.',
+    'recent_changes_list' => '<ul>
+        <li><strong>Ratting Manager\'s figures.</strong> :new With Ratting Manager 1.0.1 or newer and Manager Core installed, the member page\'s My Contribution tab shows My Ratting, the director\'s Profit Attribution tab checks the corporation\'s cut of ratting against what landed in the corporation journal, and a Member Contribution Drop alert says when the member has gone quiet in Ratting Manager. Only for the corporations Ratting Manager tracks.</li>
+        <li><strong>Ratting and mission income is counted.</strong> Most bounties and missions, and the ESS of pilots SeAT has no character for, never reached the contribution figures, because the journal names the pilot as the second party and that was not read. From this update on they are counted, so Ratting and Mission grow in Top Contributors, Profit Attribution and the member page, and pilots who only rat show up there. Months already counted stay as they were.</li>
+        <li><strong>Tax compliance follows Mining Manager\'s bills.</strong> A bill counts once it is paid or past its due date, so a member is no longer marked down the day a bill is raised, and the member page\'s tax card shows what is billed and not due yet. Bills a director deleted, waived or exempted are left out, a bill waived in part counts for what is left to pay, and overdue months in a row no longer read 0 while the newest month\'s bills are still to come.</li>
+        <li><strong>Plugins &amp; Ecosystem.</strong> :new Help lists the plugins Corp Wallet Manager works with and whether this server has each one, and Key Features marks what is missing on the feature it takes away. See <a href="#plugins" data-goto="plugins">Plugins &amp; Ecosystem</a>.</li>
+    </ul>
+    <details>
+        <summary>Earlier in v3: 3.0.2 (Planetary Tax)</summary>
+        <ul>
+            <li><strong>Planetary Tax tab.</strong> The director view breaks the corporation\'s PI customs tax down by solar system, import against export, with a drill-down to each planet.</li>
+        </ul>
+    </details>',
 
     // ============================================================
     // What is Corp Wallet Manager? (sidebar entry 5)
@@ -458,7 +483,7 @@ return [
         <li><strong>Period-over-period summary</strong>: Total profit this period, prior period total, trend with direction indicator.</li>
         <li><strong>Per-activity efficiency table</strong>: Total, distinct members contributing, average per member, % of profit, trend vs prior calendar period (color-coded).</li>
         <li>Period selector matches the Top Contributors pattern.</li>
-        <li><strong>Ratting: Expected Cut vs Landed</strong> (with Ratting Manager and Manager Core): the corporation\'s cut of ratting as Ratting Manager counts it, from the corporation journal and each pilot\'s own journal, against what the corporation journal holds over the last 1, 3 and 6 months, bounties and ESS apart. A cut that pilots\' journals show and the corporation journal does not points at the corporation\'s wallet updates in SeAT. Shown only for a corporation Ratting Manager tracks.</li>
+        <li><strong>Ratting: Expected Cut vs Landed</strong> :new (with Ratting Manager and Manager Core):the corporation\'s cut of ratting as Ratting Manager counts it, from the corporation journal and each pilot\'s own journal, against what the corporation journal holds over the last 1, 3 and 6 months, bounties and ESS apart. A cut that pilots\' journals show and the corporation journal does not points at the corporation\'s wallet updates in SeAT. Shown only for a corporation Ratting Manager tracks.</li>
     </ul>',
     'profit_attribution_tab_best' => 'Strategic resource allocation - deciding whether to expand mining infrastructure, fleet doctrines, or industry rigs',
 
@@ -640,7 +665,7 @@ GROUP BY corporation_id, prediction_method;',
     'notification_triggers_list' => '<ul>
         <li><strong>Large Transaction Alert:</strong> When a single wallet transaction (in or out) meets the configured ISK threshold. Inter-division transfers are explicitly excluded from the scan so corp-internal rebalancing does not spam alerts.</li>
         <li><strong>Low Balance Alert:</strong> When a corporation total balance crosses below the configured threshold. Latched per corporation so it fires once per crossing, not every hour.</li>
-        <li><strong>Member Contribution Drop (anomaly):</strong> When a member\'s prior 3-month contribution average collapses to under 20% of the previous 3-month window. Latched per (corp, character) in <code>corpwalletmanager_anomaly_state</code> and cleared on recovery above 50% so re-stalls after recovery re-fire. With Ratting Manager and Manager Core installed, the alert says when the member is on Ratting Manager\'s Gone quiet list, when they last ratted and whether they have left the corporation.</li>
+        <li><strong>Member Contribution Drop (anomaly):</strong> When a member\'s prior 3-month contribution average collapses to under 20% of the previous 3-month window. Latched per (corp, character) in <code>corpwalletmanager_anomaly_state</code> and cleared on recovery above 50% so re-stalls after recovery re-fire. :new With Ratting Manager and Manager Core installed, the alert says when the member is on Ratting Manager\'s Gone quiet list, when they last ratted and whether they have left the corporation.</li>
         <li><strong>Unusual Recipient (anomaly):</strong> When a <code>corporation_account_withdrawal</code> goes to a party with no prior interaction history in the last 7 days, above a configurable threshold.</li>
     </ul>
     <p>All four configurable in Settings &rarr; Alert Thresholds (<code>0</code> disables an alert). Each Discord webhook independently chooses which alerts it receives in the webhook edit form. When Manager Core is installed, alerts are also published to MC\'s cross-plugin EventBus under <code>wallet.transaction_detected</code> / <code>wallet.balance_low</code> / <code>member.contribution.drop_detected</code> / <code>wallet.unusual_recipient_detected</code>.</p>',
@@ -907,7 +932,7 @@ GROUP BY corporation_id, prediction_method;',
     'member_view_tabs_intro' => 'The member view splits into three tabs so each lens stays focused:',
     'member_view_tabs_list' => '<ul>
         <li><strong>Corp Wallet</strong> (default tab): The "look at the corp\'s data" lens. Corporation health, monthly trend, activity level, performance score, corp goals, balance trend chart, performance metrics radar, weekly activity pattern, monthly summary, upcoming corp events, and the Top Contributors leaderboard.</li>
-        <li><strong>My Contribution</strong>: The "what I have done for the corp" lens. Personal contribution card with rank / percentile / lifetime / per-bucket sparkline strip, the My Mining Manager Tax Compliance card (only when Mining Manager is installed and the operator has not turned the card off), the My Milestones ladder, and the My Ratting card: what you received from ratting across all your characters, bounties and ESS apart, the corporation\'s cut, time spent, ISK per hour and when you last ratted (only when Ratting Manager tracks the corporation, read through Manager Core).</li>
+        <li><strong>My Contribution</strong>: The "what I have done for the corp" lens. Personal contribution card with rank / percentile / lifetime / per-bucket sparkline strip, the My Mining Manager Tax Compliance card (only when Mining Manager is installed and the operator has not turned the card off), the My Milestones ladder, and the My Ratting card :new showing what you received from ratting across all your characters, bounties and ESS apart, the corporation\'s cut, time spent, ISK per hour and when you last ratted (only when Ratting Manager tracks the corporation, read through Manager Core).</li>
         <li><strong>My Personal Wallet</strong>: The "how am I doing personally" lens. Aggregates the viewer\'s SeAT personal wallet across every character they own (no corp filter; personal wallet is independent of corp affiliation). Income / expense / net flow info-boxes with trend pills vs the prior period, top 5 income + expense ref types, a 6-month end-of-month balance sparkline, the top 5 biggest income + expense transactions, and a per-character breakdown table so the viewer can see which alt is the big earner.</li>
     </ul>',
     'member_view_aggregation_heading' => 'Character Aggregation Rule',

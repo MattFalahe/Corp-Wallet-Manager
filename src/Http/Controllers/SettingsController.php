@@ -12,6 +12,7 @@ use CorpWalletManager\Models\Settings;
 use CorpWalletManager\Models\RecalcLog;
 use CorpWalletManager\Models\Webhook;
 use CorpWalletManager\Services\DiscordRoleResolver;
+use CorpWalletManager\Services\Ecosystem\PluginStatus;
 use CorpWalletManager\Jobs\BackfillWalletData;
 use CorpWalletManager\Jobs\ComputeDailyPrediction;
 use CorpWalletManager\Jobs\BackfillDivisionWalletData;
@@ -752,7 +753,7 @@ class SettingsController extends Controller
      * with a constant fallback for the rare case where Composer metadata
      * isn't available, e.g. zip-deployed installs). The Help page Version
      * Status block uses this to show the installed version + a link to the
-     * v3.0.2 release notes; no Packagist round-trip, no caching layer
+     * v3.0.3 release notes; no Packagist round-trip, no caching layer
      * needed for a pre-release help page.
      */
     public function help()
@@ -769,10 +770,11 @@ class SettingsController extends Controller
         return view('corpwalletmanager::help.index', [
             'installedVersion' => $installedVersion['version'],
             'installedVersionSource' => $installedVersion['source'],
-            'releaseTag' => 'v3.0.2',
-            'releaseCodename' => 'Planetary Tax',
-            'releaseUrl' => 'https://github.com/MattFalahe/Corp-Wallet-Manager/releases/tag/3.0.2',
+            'releaseTag' => 'v3.0.3',
+            'releaseCodename' => 'Ticks and Taxes',
+            'releaseUrl' => 'https://github.com/MattFalahe/Corp-Wallet-Manager/releases/tag/3.0.3',
             'versionStatus' => $versionStatus,
+            'ecosystem' => PluginStatus::forHelp(),
         ]);
     }
 
@@ -854,7 +856,7 @@ class SettingsController extends Controller
             return ['version' => constant('CorpWalletManager\\CWM_VERSION'), 'source' => 'constant'];
         }
 
-        return ['version' => '3.0.2', 'source' => 'fallback'];
+        return ['version' => '3.0.3', 'source' => 'fallback'];
     }
 
     /**

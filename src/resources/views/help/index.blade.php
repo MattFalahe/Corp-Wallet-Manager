@@ -155,12 +155,13 @@
         color: inherit;
     }
 
-    /* Green-tinted callout used by the "What's New in vX.Y.Z" panel inside the
-       Overview tab. Mirrors the pattern shipped in Structure Manager + Mining
-       Manager so version highlights read the same way across the suite. Sits
-       between the Welcome and "What is..." cards on the Overview tab. */
+    /* Green callout for "What's New in v3" on the Overview tab, the same in
+       every plugin of the suite. It sits on the page, not inside a dark card,
+       so its tint is opaque: a see-through one turns pale on a light SeAT
+       theme and the light text on it can hardly be read. These are the
+       colours the old tint gave over a dark card. */
     .whats-new-box {
-        background: linear-gradient(135deg, rgba(40, 167, 69, 0.15) 0%, rgba(32, 201, 151, 0.1) 100%);
+        background: linear-gradient(135deg, #2c4848 0%, #2c4650 100%);
         border-left: 4px solid #28a745;
         border-radius: 8px;
         padding: 15px 20px;
@@ -189,10 +190,244 @@
         background: rgba(0, 0, 0, 0.25);
         color: #93f7b8;
     }
+
+    /* A release name on a heading. The title and the pill wrap apart: one row
+       on a wide screen, the pill under the title on a narrow one, and inside
+       the box on a phone. */
+    .whats-new-box h3,
+    .recent-changes-box h4 {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        row-gap: 8px;
+    }
+    .whats-new-tag,
+    .recent-changes-tag {
+        font-size: 0.6em;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        border-radius: 20px;
+        padding: 3px 12px;
+        white-space: normal;
+    }
+    .whats-new-tag {
+        color: #b7f7c8 !important;
+        background: rgba(40, 167, 69, 0.22);
+        border: 1px solid rgba(81, 207, 102, 0.4);
+    }
+    .recent-changes-tag {
+        color: #c7d2fe !important;
+        background: rgba(102, 126, 234, 0.22);
+        border: 1px solid rgba(139, 156, 247, 0.4);
+    }
+
+    /* "Recent changes" under What's New: indigo rather than green, so the two
+       read as separate blocks. What's New is the whole major version, this
+       one is what the latest update changed. Opaque for the same reason. */
+    .recent-changes-box {
+        background: linear-gradient(135deg, #36425f 0%, #343951 100%);
+        border-left: 4px solid #667eea;
+        border-radius: 8px;
+        padding: 15px 20px;
+        margin: 20px 0;
+        color: #d1d5db !important;
+    }
+    .recent-changes-box h4 {
+        color: #8b9cf7 !important;
+        margin-top: 0;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .recent-changes-box h4 i {
+        color: #8b9cf7 !important;
+    }
+    .recent-changes-box ul {
+        margin-bottom: 0;
+        padding-left: 20px;
+    }
+    .recent-changes-box li {
+        color: #d1d5db !important;
+        margin-bottom: 8px;
+    }
+    .recent-changes-box li:last-child {
+        margin-bottom: 0;
+    }
+    .recent-changes-box strong {
+        color: #e2e8f0 !important;
+    }
+    .recent-changes-box a {
+        color: #a5b4fc !important;
+    }
+    .recent-changes-box code {
+        background: rgba(0, 0, 0, 0.25);
+        color: #c7d2fe;
+    }
+    .recent-changes-box details {
+        margin-top: 18px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(139, 156, 247, 0.25);
+    }
+    .recent-changes-box summary {
+        color: #8b9cf7 !important;
+        font-weight: 600;
+        cursor: pointer;
+        margin-bottom: 8px;
+    }
+
+    /* While searching, every section is open, so a match anywhere shows. */
+    .help-content.help-searching .help-section {
+        display: block;
+    }
+
+    /* Features and plugins that need another plugin. Red: a crucial plugin is
+       missing, or the connection to it is not built yet. Yellow: only an
+       optional one is missing. Each pulses a few times as it comes into view
+       and then stays marked, so it is noticed without blinking beside the
+       text being read. */
+    .help-card h4.eco-heading {
+        margin-top: 30px;
+    }
+    .feature-item.eco-box {
+        position: relative;
+        overflow: hidden;
+    }
+    .feature-item.eco-hub {
+        grid-column: 1 / -1;
+    }
+    .feature-item.eco-box p + p {
+        margin-top: 8px;
+    }
+    .feature-item.eco-on {
+        border-color: rgba(28, 200, 138, 0.55);
+    }
+    .feature-item.eco-red {
+        border: 2px solid #dc3545;
+        background: rgba(220, 53, 69, 0.12);
+    }
+    .feature-item.eco-yellow {
+        border: 2px solid #ffc107;
+        background: rgba(255, 193, 7, 0.1);
+    }
+    .help-card .feature-item.eco-red > i { color: #f87171; }
+    .help-card .feature-item.eco-yellow > i { color: #fbbf24; }
+
+    /* The tint darkens the box enough that the usual grey falls below
+       readable contrast, on yellow most of all. */
+    .feature-item.eco-red h5,
+    .feature-item.eco-yellow h5 {
+        color: #f9fafb !important;
+    }
+    .feature-item.eco-red p,
+    .feature-item.eco-yellow p {
+        color: #f3f4f6 !important;
+    }
+    .eco-banner {
+        display: block;
+        margin: -15px -15px 12px;
+        padding: 5px 15px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+    .eco-red .eco-banner {
+        background: #dc3545;
+        color: #ffffff !important;
+    }
+    .eco-yellow .eco-banner {
+        background: #ffc107;
+        color: #1f2937 !important;
+    }
+    .feature-item p.eco-note {
+        color: #f3f4f6 !important;
+        font-weight: 600;
+        margin-top: 10px;
+    }
+    .eco-tag {
+        margin-top: 10px;
+    }
+    .eco-group {
+        margin-top: 10px;
+    }
+    .help-card p.eco-group-line {
+        color: #9ca3af !important;
+        margin-top: -4px;
+    }
+    .eco-divider {
+        border: 0;
+        border-top: 2px dashed rgba(139, 156, 247, 0.35);
+        margin: 28px 0 18px;
+    }
+    .eco-plugin {
+        background: rgba(0, 0, 0, 0.2);
+        border: 1px solid rgba(102, 126, 234, 0.25);
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 12px;
+    }
+    .eco-plugin-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    .eco-plugin-head > i {
+        color: #667eea;
+        width: 20px;
+        text-align: center;
+    }
+    .eco-plugin-head strong {
+        font-size: 1.05rem;
+    }
+    .eco-badges {
+        margin-left: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .eco-badges .badge {
+        font-size: 0.8rem;
+    }
+    .eco-plugin p {
+        margin-bottom: 6px;
+    }
+    .eco-link {
+        color: #8b9cf7 !important;
+        font-size: 0.9rem;
+    }
+    .eco-red.eco-pulsing,
+    .badge-danger.eco-pulsing {
+        animation: eco-pulse-red 1.6s ease-out 3;
+    }
+    .eco-yellow.eco-pulsing {
+        animation: eco-pulse-yellow 1.6s ease-out 3;
+    }
+    @keyframes eco-pulse-red {
+        0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.75); }
+        70% { box-shadow: 0 0 0 12px rgba(220, 53, 69, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+    }
+    @keyframes eco-pulse-yellow {
+        0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.75); }
+        70% { box-shadow: 0 0 0 12px rgba(255, 193, 7, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .eco-pulsing {
+            animation: none !important;
+        }
+    }
 </style>
 @endpush
 
 @section('content')
+@php
+    // Every NEW badge reads one key, so each release moves them in one place.
+    $newBadge = '<span class="v3-badge">' . e(trans('corpwalletmanager::help.v3_badge')) . '</span>';
+@endphp
 <div class="corp-wallet-wrapper">
 <div class="help-wrapper">
     {{-- Sidebar Navigation --}}
@@ -225,6 +460,13 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a href="#" class="nav-link" data-section="plugins">
+                            <i class="fas fa-puzzle-piece"></i>
+                            {{ trans('corpwalletmanager::help.plugins') }}
+                            <span class="v3-badge-nav">{{ trans('corpwalletmanager::help.new_nav_badge') }}</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a href="#" class="nav-link" data-section="features">
                             <i class="fas fa-tasks"></i>
                             {{ trans('corpwalletmanager::help.features') }}
@@ -246,7 +488,6 @@
                         <a href="#" class="nav-link" data-section="contributions">
                             <i class="fas fa-users"></i>
                             {{ trans('corpwalletmanager::help.contributions') }}
-                            <span class="v3-badge-nav">v3.0</span>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -271,21 +512,18 @@
                         <a href="#" class="nav-link" data-section="webhooks">
                             <i class="fab fa-discord"></i>
                             {{ trans('corpwalletmanager::help.webhooks') }}
-                            <span class="v3-badge-nav">v3.0</span>
                         </a>
                     </li>
                     <li class="nav-item">
                         <a href="#" class="nav-link" data-section="diagnostic">
                             <i class="fas fa-stethoscope"></i>
                             {{ trans('corpwalletmanager::help.diagnostic') }}
-                            <span class="v3-badge-nav">v3.0</span>
                         </a>
                     </li>
                     <li class="nav-item">
                         <a href="#" class="nav-link" data-section="integrations">
                             <i class="fas fa-plug"></i>
                             {{ trans('corpwalletmanager::help.integrations') }}
-                            <span class="v3-badge-nav">v3.0</span>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -352,10 +590,10 @@
                 <p>
                     <strong>{{ trans('corpwalletmanager::help.version') }}:</strong>
                     <span class="badge badge-secondary" style="font-size: 0.9rem; vertical-align: middle;">
-                        v{{ $installedVersion ?? '3.0.2' }}
+                        v{{ $installedVersion ?? '3.0.3' }}
                     </span>
                     <span class="badge" style="background:#667eea; color:#fff; font-size: 0.85rem; vertical-align: middle;">
-                        {{ $releaseTag ?? 'v3.0.2' }} &middot; {{ $releaseCodename ?? 'Planetary Tax' }}
+                        {{ $releaseTag ?? 'v3.0.3' }} &middot; {{ $releaseCodename ?? 'Ticks and Taxes' }}
                     </span>
                     <span class="badge" style="background:#3a4049; color:#cbd5e1; font-size: 0.85rem; vertical-align: middle;">SeAT 5.0</span>
                 </p>
@@ -477,15 +715,13 @@
                 {!! trans('corpwalletmanager::help.welcome_body') !!}
             </div>
 
-            {{-- What's New in v3.0.0 ============================================
-                 Green-tinted callout placed right after the Welcome card so the
-                 release highlights land as the first thing operators read after
-                 the introduction. Mirrors the MM/MC pattern: What's New lives
-                 INSIDE Overview, not as a separate sidebar entry. =============== --}}
+            {{-- What's New in v3 is the picture of the whole major version and
+                 never names a point release. Later updates go in the Recent
+                 changes box under it; the changelog keeps the full record. --}}
             <div class="whats-new-box">
                 <h3>
-                    <i class="fas fa-sparkles"></i>
-                    {{ trans('corpwalletmanager::help.whats_new_title') }}
+                    <span><i class="fas fa-sparkles"></i> {{ trans('corpwalletmanager::help.whats_new_title') }}</span>
+                    <span class="whats-new-tag">{{ trans('corpwalletmanager::help.whats_new_tag') }}</span>
                 </h3>
                 <p>{!! trans('corpwalletmanager::help.whats_new_intro') !!}</p>
 
@@ -521,6 +757,18 @@
                     <strong>{{ trans('corpwalletmanager::help.upgrade_notes_title') }}:</strong>
                     {!! trans('corpwalletmanager::help.upgrade_notes_body') !!}
                 </p>
+            </div>
+
+            {{-- What the latest update of v3 changed that you can see on screen.
+                 Earlier updates of v3 fold away inside it, until the next What's
+                 New is written. --}}
+            <div class="recent-changes-box">
+                <h4>
+                    <span><i class="fas fa-history"></i> {{ trans('corpwalletmanager::help.recent_changes_title') }}</span>
+                    <span class="recent-changes-tag">{{ trans('corpwalletmanager::help.recent_changes_tag') }}</span>
+                </h4>
+                <p>{!! trans('corpwalletmanager::help.recent_changes_intro') !!}</p>
+                {!! trans('corpwalletmanager::help.recent_changes_list', ['new' => $newBadge]) !!}
             </div>
 
             {{-- What is Corp Wallet Manager? Deeper, structured explanation
@@ -625,6 +873,8 @@
                         <p>{{ trans('corpwalletmanager::help.kf_member_surface_body') }}</p>
                     </div>
                 </div>
+
+                @include('corpwalletmanager::help.partials.ecosystem-features')
             </div>
 
         </div>
@@ -668,6 +918,11 @@
                     {{ trans('corpwalletmanager::help.success_desc') }}
                 </div>
             </div>
+        </div>
+
+        {{-- Plugins & Ecosystem Section --}}
+        <div id="plugins" class="help-section">
+            @include('corpwalletmanager::help.partials.ecosystem-plugins')
         </div>
 
         {{-- Features Section --}}
@@ -763,7 +1018,7 @@
                 </div>
 
                 <div class="tab-explanation">
-                    <h5><i class="fas fa-users"></i> {{ trans('corpwalletmanager::help.contributors_tab_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                    <h5><i class="fas fa-users"></i> {{ trans('corpwalletmanager::help.contributors_tab_title') }}</h5>
                     <p><strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {!! trans('corpwalletmanager::help.contributors_tab_purpose') !!}</p>
                     <p><strong>{{ trans('corpwalletmanager::help.features') }}:</strong></p>
                     {!! trans('corpwalletmanager::help.contributors_tab_features') !!}
@@ -771,15 +1026,15 @@
                 </div>
 
                 <div class="tab-explanation">
-                    <h5><i class="fas fa-chart-pie"></i> {{ trans('corpwalletmanager::help.profit_attribution_tab_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                    <h5><i class="fas fa-chart-pie"></i> {{ trans('corpwalletmanager::help.profit_attribution_tab_title') }}</h5>
                     <p><strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {!! trans('corpwalletmanager::help.profit_attribution_tab_purpose') !!}</p>
                     <p><strong>{{ trans('corpwalletmanager::help.features') }}:</strong></p>
-                    {!! trans('corpwalletmanager::help.profit_attribution_tab_features') !!}
+                    {!! trans('corpwalletmanager::help.profit_attribution_tab_features', ['new' => $newBadge]) !!}
                     <p><strong>{{ trans('corpwalletmanager::help.best_for') }}:</strong> {{ trans('corpwalletmanager::help.profit_attribution_tab_best') }}</p>
                 </div>
 
                 <div class="tab-explanation">
-                    <h5><i class="fas fa-balance-scale"></i> {{ trans('corpwalletmanager::help.alliance_tax_tab_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                    <h5><i class="fas fa-balance-scale"></i> {{ trans('corpwalletmanager::help.alliance_tax_tab_title') }}</h5>
                     <p><strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {!! trans('corpwalletmanager::help.alliance_tax_tab_purpose') !!}</p>
                     <p><strong>{{ trans('corpwalletmanager::help.features') }}:</strong></p>
                     {!! trans('corpwalletmanager::help.alliance_tax_tab_features') !!}
@@ -814,7 +1069,7 @@
                 <h4>{{ trans('corpwalletmanager::help.contributions_buckets_title') }}</h4>
                 {!! trans('corpwalletmanager::help.contributions_buckets_list') !!}
 
-                <h4>{{ trans('corpwalletmanager::help.contributions_inter_division_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h4>
+                <h4>{{ trans('corpwalletmanager::help.contributions_inter_division_title') }}</h4>
                 <p>{!! trans('corpwalletmanager::help.contributions_inter_division_desc') !!}</p>
 
                 <h4>{{ trans('corpwalletmanager::help.contributions_alliance_tax_title') }}</h4>
@@ -892,7 +1147,7 @@
                 </h3>
                 <p>{!! trans('corpwalletmanager::help.integrations_intro') !!}</p>
 
-                <h4>{{ trans('corpwalletmanager::help.integrations_mc_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h4>
+                <h4>{{ trans('corpwalletmanager::help.integrations_mc_title') }}</h4>
                 <p>{!! trans('corpwalletmanager::help.integrations_mc_desc') !!}</p>
 
                 <h5>{{ trans('corpwalletmanager::help.integrations_mc_capabilities_title') }}</h5>
@@ -901,10 +1156,10 @@
                 <h4>{{ trans('corpwalletmanager::help.integrations_mm_title') }}</h4>
                 <p>{!! trans('corpwalletmanager::help.integrations_mm_desc') !!}</p>
 
-                <h4>{{ trans('corpwalletmanager::help.integrations_hr_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h4>
+                <h4>{{ trans('corpwalletmanager::help.integrations_hr_title') }}</h4>
                 <p>{!! trans('corpwalletmanager::help.integrations_hr_desc') !!}</p>
 
-                <h4>{{ trans('corpwalletmanager::help.integrations_rm_title') }}</h4>
+                <h4>{{ trans('corpwalletmanager::help.integrations_rm_title') }} {!! $newBadge !!}</h4>
                 <p>{!! trans('corpwalletmanager::help.integrations_rm_desc') !!}</p>
 
                 <h4>{{ trans('corpwalletmanager::help.integrations_standalone_title') }}</h4>
@@ -1049,7 +1304,7 @@
 
                 <h4>{{ trans('corpwalletmanager::help.notification_triggers') }}</h4>
                 <p>{{ trans('corpwalletmanager::help.notification_triggers_intro') }}</p>
-                {!! trans('corpwalletmanager::help.notification_triggers_list') !!}
+                {!! trans('corpwalletmanager::help.notification_triggers_list', ['new' => $newBadge]) !!}
 
                 <h4>{{ trans('corpwalletmanager::help.report_history') }}</h4>
                 <p>{{ trans('corpwalletmanager::help.report_history_desc') }}</p>
@@ -1157,7 +1412,7 @@
                         <strong>{{ trans('corpwalletmanager::help.options') }}:</strong> {{ trans('corpwalletmanager::help.none') }}
                     </p>
 
-                    <h5>{{ trans('corpwalletmanager::help.cmd_detect_alerts') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                    <h5>{{ trans('corpwalletmanager::help.cmd_detect_alerts') }}</h5>
                     <code>php artisan corpwalletmanager:detect-alerts</code>
                     <p style="margin-left: 15px; color: #9ca3af;">
                         <strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {{ trans('corpwalletmanager::help.cmd_detect_alerts_purpose') }}<br>
@@ -1166,7 +1421,7 @@
                         <strong>{{ trans('corpwalletmanager::help.options') }}:</strong> {{ trans('corpwalletmanager::help.none') }}
                     </p>
 
-                    <h5>{{ trans('corpwalletmanager::help.cmd_compute_contributions') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                    <h5>{{ trans('corpwalletmanager::help.cmd_compute_contributions') }}</h5>
                     <code>php artisan corpwalletmanager:compute-contributions</code>
                     <p style="margin-left: 15px; color: #9ca3af;">
                         <strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {{ trans('corpwalletmanager::help.cmd_compute_contributions_purpose') }}<br>
@@ -1191,7 +1446,7 @@
                 </div>
 
                 <div class="command-list">
-                    <h5>{{ trans('corpwalletmanager::help.cmd_initialize') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                    <h5>{{ trans('corpwalletmanager::help.cmd_initialize') }}</h5>
                     <code>php artisan corpwalletmanager:initialize</code>
                     <p style="margin-left: 15px; color: #9ca3af;">
                         <strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {{ trans('corpwalletmanager::help.cmd_initialize_purpose') }}<br>
@@ -1235,7 +1490,7 @@
                         <strong>{{ trans('corpwalletmanager::help.example') }}:</strong> <code>php artisan corpwalletmanager:integrity-check --detailed</code>
                     </p>
 
-                    <h5>{{ trans('corpwalletmanager::help.cmd_backfill_contributions') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                    <h5>{{ trans('corpwalletmanager::help.cmd_backfill_contributions') }}</h5>
                     <code>php artisan corpwalletmanager:backfill-contributions</code>
                     <p style="margin-left: 15px; color: #9ca3af;">
                         <strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {{ trans('corpwalletmanager::help.cmd_backfill_contributions_purpose') }}<br>
@@ -1317,7 +1572,7 @@
 
                 <h4>{{ trans('corpwalletmanager::help.member_view_tabs_heading') }}</h4>
                 <p>{{ trans('corpwalletmanager::help.member_view_tabs_intro') }}</p>
-                {!! trans('corpwalletmanager::help.member_view_tabs_list') !!}
+                {!! trans('corpwalletmanager::help.member_view_tabs_list', ['new' => $newBadge]) !!}
 
                 <div class="info-box">
                     <i class="fas fa-users"></i>
@@ -1420,15 +1675,15 @@
                 <p>{{ trans('corpwalletmanager::help.issue3_desc') }}</p>
                 {!! trans('corpwalletmanager::help.issue3_solutions') !!}
 
-                <h5>{{ trans('corpwalletmanager::help.issue4_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                <h5>{{ trans('corpwalletmanager::help.issue4_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue4_desc') }}</p>
                 {!! trans('corpwalletmanager::help.issue4_solutions') !!}
 
-                <h5>{{ trans('corpwalletmanager::help.issue5_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                <h5>{{ trans('corpwalletmanager::help.issue5_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue5_desc') }}</p>
                 {!! trans('corpwalletmanager::help.issue5_solutions') !!}
 
-                <h5>{{ trans('corpwalletmanager::help.issue6_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                <h5>{{ trans('corpwalletmanager::help.issue6_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue6_desc') }}</p>
                 {!! trans('corpwalletmanager::help.issue6_solutions') !!}
 
@@ -1463,35 +1718,65 @@ $(document).ready(function() {
         
         // Update URL hash
         window.location.hash = section;
-        
+
         // Scroll to top of content
         $('.help-content').scrollTop(0);
+
+        // Picking a section ends a search.
+        $('#helpSearch').val('');
+        $('.help-content').removeClass('help-searching');
+        $('.help-card, .whats-new-box, .recent-changes-box').show();
     });
-    
+
     // Load section from URL hash
     if (window.location.hash) {
         const hash = window.location.hash.substring(1);
         $(`.help-nav .nav-link[data-section="${hash}"]`).click();
     }
-    
+
     // FAQ Accordion
     $('.faq-question').on('click', function() {
         $(this).closest('.faq-item').toggleClass('open');
     });
-    
-    // Search functionality
+
+    // A link inside a section that opens another one.
+    $('.help-content').on('click', 'a[data-goto]', function(e) {
+        e.preventDefault();
+        $(`.help-nav .nav-link[data-section="${$(this).data('goto')}"]`).click();
+    });
+
+    // A missing plugin pulses a few times as it comes into view, then stays
+    // marked. A section is hidden until it is picked, so each box waits
+    // until it can be seen.
+    if ('IntersectionObserver' in window) {
+        const pulse = new IntersectionObserver(function(entries) {
+            entries.forEach(function(entry) {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('eco-pulsing');
+                    pulse.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.5 });
+        document.querySelectorAll('.eco-pulse').forEach(function(el) {
+            pulse.observe(el);
+        });
+    }
+
+    // Every section is searched, not only the open one.
     let searchTimeout;
     $('#helpSearch').on('input', function() {
         clearTimeout(searchTimeout);
         const query = $(this).val().toLowerCase();
-        
-        if (query.length < 2) {
-            $('.help-card').show();
-            return;
-        }
-        
+
         searchTimeout = setTimeout(() => {
-            $('.help-card').each(function() {
+            if (query.length < 2) {
+                $('.help-content').removeClass('help-searching');
+                $('.help-card, .whats-new-box, .recent-changes-box').show();
+                return;
+            }
+
+            $('.help-content').addClass('help-searching');
+            $('.help-card, .whats-new-box, .recent-changes-box').each(function() {
                 const text = $(this).text().toLowerCase();
                 $(this).toggle(text.includes(query));
             });
