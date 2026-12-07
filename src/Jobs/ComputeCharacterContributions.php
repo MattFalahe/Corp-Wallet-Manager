@@ -62,6 +62,15 @@ class ComputeCharacterContributions implements ShouldQueue
             return;
         }
 
+        // Before the scan, so quiet hours run it too: Mining Manager
+        // matches payments on its own schedule, not when new rows arrive.
+        $moved = $service->recheckDonations();
+        if ($moved > 0) {
+            Log::info('ComputeCharacterContributions: donations Mining Manager took as tax moved to tax payments', [
+                'moved' => $moved,
+            ]);
+        }
+
         $rows = DB::table('corporation_wallet_journals')
             ->where('internal_id', '>', $watermark)
             ->orderBy('internal_id')

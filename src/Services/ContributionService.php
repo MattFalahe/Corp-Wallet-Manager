@@ -17,11 +17,11 @@ use CorpWalletManager\Services\EntityNameResolver;
  * and maintains a precomputed cache table (corpwalletmanager_character_contributions)
  * for fast HR / leaderboard queries.
  *
- * When Mining Manager is installed, MM's TaxCode::extractCodeFromText() helper
- * is used to split player_donation entries into tax_payment vs voluntary
- * donation. When MM is absent the two collapse into a single donation bucket
- * on read. The split happens at compute time, so existing rows stay as
- * classified; future scans pick up the new MM state.
+ * When Mining Manager is installed, player_donation entries split into
+ * tax_payment vs voluntary donation: what MM took as tax, or what carries one
+ * of its tax codes. When MM is absent the two collapse into a single donation
+ * bucket on read. The split happens at compute time; the one later change is
+ * recheckDonations() moving a recent donation MM has since taken as tax.
  *
  * Every Mining Manager reference is class_exists-guarded. CWM has no
  * composer dependency on MM.
@@ -68,10 +68,23 @@ class ContributionService
     /** corpwalletmanager_settings key holding the contribution scan watermark. */
     private const WATERMARK_KEY = 'contributions_last_internal_id';
 
-    /** Journal internal_id after which the pilot is read from second_party_id; see secondPartyFrom(). */
-    private const SECOND_PARTY_FROM_KEY = 'contributions_second_party_from_internal_id';
+    /**
+     * Journal internal_id up to which rows keep how they were counted
+     * before 3.0.3; see before303Upto(). Named for the first rule it held
+     * back, the pilot on the second party, and kept so the stored value
+     * stays put.
+     */
+    private const BEFORE_303_KEY = 'contributions_second_party_from_internal_id';
 
-    private ?int $secondPartyFrom = null;
+    private ?int $before303Upto = null;
+
+    /** Donations counted as voluntary that Mining Manager may still take as tax; see recheckDonations(). */
+    private const RECHECK_TABLE = 'corpwalletmanager_donation_rechecks';
+
+    /** Mining Manager's wallet page offers the last 30 days of payments to assign by hand. */
+    private const RECHECK_DAYS = 30;
+
+    private ?bool $recheckTable = null;
 
     // ------------------------------------------------------------------
     // Classification
@@ -190,15 +203,15 @@ class ContributionService
                 //      ref_type as voluntary gifts; MM's own bookkeeping
                 //      is the only deterministic signal that a given
                 //      donation IS the tax payment.
-                //   2. Description contains a recognised MM tax code —
-                //      legacy fallback for invoices MM hasn't processed
-                //      yet (e.g. mid-backfill race).
-                //   3. Default — voluntary.
+                //   2. The donation carries a Mining Manager tax code
+                //      (see carriesMmTaxCode). MM matches payments only
+                //      every few hours, so the hourly scan usually reads
+                //      a tax payment before MM has taken it.
+                //   3. Default — voluntary. If MM takes it as tax later,
+                //      recheckDonations() moves it across.
                 $bucket = 'donation_voluntary';
                 if ($this->isMmInstalled()) {
-                    if ($this->isMmTaxPayment((int) $row->id)) {
-                        $bucket = 'tax_payment';
-                    } elseif ($this->extractTaxCode($row->description ?? null) !== null) {
+                    if ($this->isMmTaxPayment((int) $row->id) || $this->carriesMmTaxCode($row)) {
                         $bucket = 'tax_payment';
                     }
                 }
@@ -259,29 +272,39 @@ class ContributionService
         if ($pilot < 90_000_000 || $pilot === (int) ($row->corporation_id ?? 0)) {
             return null;
         }
-        if (isset($row->internal_id) && (int) $row->internal_id <= $this->secondPartyFrom()) {
+        if ($this->readBefore303($row)) {
             return null;
         }
         return $pilot;
     }
 
     /**
-     * The journal internal_id up to which rows keep the pre-3.0.3
-     * attribution: the scan watermark the first time 3.0.3 runs, or 0 on
+     * Did the scan pass this row before 3.0.3 arrived? Such rows keep how
+     * they were counted then, so a contributions backfill rebuilds their
+     * month unchanged.
+     */
+    public function readBefore303($row): bool
+    {
+        return isset($row->internal_id) && (int) $row->internal_id <= $this->before303Upto();
+    }
+
+    /**
+     * The journal internal_id up to which rows keep how they were counted
+     * before 3.0.3: the scan watermark the first time 3.0.3 runs, or 0 on
      * an install that had scanned nothing yet. Stored once, never moved.
      */
-    public function secondPartyFrom(): int
+    public function before303Upto(): int
     {
-        if ($this->secondPartyFrom === null) {
-            $stored = Settings::getSetting(self::SECOND_PARTY_FROM_KEY);
+        if ($this->before303Upto === null) {
+            $stored = Settings::getSetting(self::BEFORE_303_KEY);
             if ($stored === null || $stored === '') {
                 $stored = $this->getWatermark() ?? 0;
-                Settings::setSetting(self::SECOND_PARTY_FROM_KEY, $stored);
+                Settings::setSetting(self::BEFORE_303_KEY, $stored);
             }
-            $this->secondPartyFrom = (int) $stored;
+            $this->before303Upto = (int) $stored;
         }
 
-        return $this->secondPartyFrom;
+        return $this->before303Upto;
     }
 
     /**
@@ -538,20 +561,7 @@ class ContributionService
         }
 
         try {
-            $linked = DB::table('mining_taxes')
-                ->whereIn('transaction_id', array_map('strval', $unseen))
-                ->pluck('transaction_id')
-                ->map(fn ($v) => (int) $v)
-                ->all();
-            if ($this->mmClaimsTableExists()) {
-                $linked = array_merge($linked, DB::table('mining_manager_processed_transactions')
-                    ->whereIn('transaction_id', $unseen)
-                    ->pluck('transaction_id')
-                    ->map(fn ($v) => (int) $v)
-                    ->all());
-            }
-
-            $linkedSet = array_flip($linked);
+            $linkedSet = $this->mmTakenAmong($unseen);
             foreach ($unseen as $id) {
                 $this->mmTaxTransactionCache[$id] = isset($linkedSet[$id]);
             }
@@ -561,6 +571,86 @@ class ContributionService
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Which of these journal ids Mining Manager has taken as tax right now.
+     * The service is a singleton, so in a long-lived queue worker the
+     * isMmTaxPayment cache can hold a "no" from before MM matched a payment.
+     *
+     * @param  array<int>  $journalIds
+     * @return array<int, true>
+     */
+    public function mmTaxPaymentsNow(array $journalIds): array
+    {
+        if (empty($journalIds) || ! $this->isMmInstalled() || ! Schema::hasTable('mining_taxes')) {
+            return [];
+        }
+
+        try {
+            return $this->mmTakenAmong(array_map('intval', $journalIds));
+        } catch (\Throwable $e) {
+            Log::warning('[Corp Wallet Manager] ContributionService: MM tax payment lookup failed', [
+                'count' => count($journalIds),
+                'error' => $e->getMessage(),
+            ]);
+            return [];
+        }
+    }
+
+    /**
+     * Which of these journal ids Mining Manager has taken as tax, asked
+     * fresh rather than from the per-instance cache (see mmTaxPaymentsNow).
+     * Callers check that mining_taxes exists.
+     *
+     * @param  array<int>  $journalIds
+     * @return array<int, true>
+     */
+    private function mmTakenAmong(array $journalIds): array
+    {
+        $taken = [];
+        foreach (array_chunk($journalIds, 1000) as $ids) {
+            $linked = DB::table('mining_taxes')
+                ->whereIn('transaction_id', array_map('strval', $ids))
+                ->pluck('transaction_id')
+                ->all();
+            if ($this->mmClaimsTableExists()) {
+                $linked = array_merge($linked, DB::table('mining_manager_processed_transactions')
+                    ->whereIn('transaction_id', $ids)
+                    ->pluck('transaction_id')
+                    ->all());
+            }
+            foreach ($linked as $id) {
+                $taken[(int) $id] = true;
+            }
+        }
+
+        return $taken;
+    }
+
+    /**
+     * Does a donation carry a Mining Manager tax code? Rows the scan
+     * passed before 3.0.3 were only searched in CCP's description, where a
+     * member's code never is, and keep that.
+     */
+    private function carriesMmTaxCode($row): bool
+    {
+        if ($this->readBefore303($row)) {
+            return $this->extractTaxCode($row->description ?? null) !== null;
+        }
+
+        return $this->paymentTaxCode($row) !== null;
+    }
+
+    /**
+     * The Mining Manager tax code on a wallet row, searched where Mining
+     * Manager searches a payment: the reason the member typed, then CCP's
+     * description. Works for either side of the transfer, since the
+     * member's own journal row carries the same reason.
+     */
+    public function paymentTaxCode($row): ?string
+    {
+        return $this->extractTaxCode(trim(($row->reason ?? '') . ' ' . ($row->description ?? '')));
     }
 
     /**
@@ -621,11 +711,30 @@ class ContributionService
 
         $deltas = [];
         $processed = 0;
+        $recheckable = $this->isMmInstalled() && $this->recheckTableExists();
+        $rechecks = [];
+        $countedAsTax = [];
 
         foreach ($rows as $row) {
             $classification = $this->classify($row);
             if ($classification === null) {
                 continue;
+            }
+
+            if ($recheckable && ($row->ref_type ?? null) === 'player_donation' && ! $this->readBefore303($row)) {
+                if ($classification['bucket'] === 'donation_voluntary') {
+                    $rechecks[(int) $row->id] = [
+                        'journal_id'     => (int) $row->id,
+                        'corporation_id' => (int) $row->corporation_id,
+                        'character_id'   => $classification['character_id'],
+                        'period'         => substr((string) $row->date, 0, 7),
+                        'amount'         => abs((float) $row->amount),
+                        'journal_date'   => (string) $row->date,
+                        'created_at'     => now(),
+                    ];
+                } else {
+                    $countedAsTax[] = (int) $row->id;
+                }
             }
 
             $period = substr((string) $row->date, 0, 7);
@@ -652,7 +761,120 @@ class ContributionService
             $this->applyDelta($delta);
         }
 
+        if ($recheckable) {
+            $this->recordRechecks(array_values($rechecks), $countedAsTax);
+        }
+
         return $processed;
+    }
+
+    /**
+     * Note the donations just counted as voluntary, so recheckDonations()
+     * can move them if Mining Manager takes them as tax later. A backfill
+     * rebuilds a month by counting its rows again, so a row it now counts
+     * as tax drops off the list instead of being moved a second time.
+     *
+     * @param  array<int, array>  $voluntary
+     * @param  array<int>  $countedAsTax
+     */
+    private function recordRechecks(array $voluntary, array $countedAsTax): void
+    {
+        try {
+            foreach (array_chunk($countedAsTax, 500) as $ids) {
+                DB::table(self::RECHECK_TABLE)->whereIn('journal_id', $ids)->delete();
+            }
+            foreach (array_chunk($voluntary, 500) as $chunk) {
+                DB::table(self::RECHECK_TABLE)->insertOrIgnore($chunk);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[Corp Wallet Manager] ContributionService: donation recheck list not updated', [
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Move donations counted as voluntary into tax payments once Mining
+     * Manager has taken them as tax. Its scheduled matching runs every few
+     * hours, after the hourly scan has usually read the payment, and a
+     * director can assign a payment with no tax code by hand, or a member
+     * pay ahead with no code at all. A donation is watched for
+     * RECHECK_DAYS after it was made, then left as counted.
+     *
+     * @return int  donations moved
+     */
+    public function recheckDonations(): int
+    {
+        if (! $this->isMmInstalled() || ! $this->recheckTableExists() || ! Schema::hasTable('mining_taxes')) {
+            return 0;
+        }
+
+        $moved = 0;
+
+        try {
+            DB::table(self::RECHECK_TABLE)
+                ->where('journal_date', '<', now()->subDays(self::RECHECK_DAYS))
+                ->delete();
+
+            DB::table(self::RECHECK_TABLE)->orderBy('id')->chunkById(500, function ($chunk) use (&$moved) {
+                $taken = $this->mmTakenAmong($chunk->pluck('journal_id')->map(fn ($id) => (int) $id)->all());
+                foreach ($chunk as $recheck) {
+                    if (isset($taken[(int) $recheck->journal_id]) && $this->moveToTax($recheck)) {
+                        $moved++;
+                    }
+                }
+            });
+        } catch (\Throwable $e) {
+            Log::warning('[Corp Wallet Manager] ContributionService: donation recheck failed', [
+                'moved' => $moved,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $moved;
+    }
+
+    /** Donations counted as voluntary and still watched for Mining Manager; null when there is no list. */
+    public function donationsAwaitingMm(): ?int
+    {
+        if (! $this->isMmInstalled() || ! $this->recheckTableExists()) {
+            return null;
+        }
+
+        return (int) DB::table(self::RECHECK_TABLE)->count();
+    }
+
+    private function recheckTableExists(): bool
+    {
+        return $this->recheckTable ??= Schema::hasTable(self::RECHECK_TABLE);
+    }
+
+    /**
+     * Move one donation's amount from voluntary to tax on its cache row.
+     * The list row is deleted first, inside the same transaction, so a
+     * donation can never be moved twice.
+     */
+    private function moveToTax(object $recheck): bool
+    {
+        $amount = number_format(abs((float) $recheck->amount), 2, '.', '');
+
+        return DB::transaction(function () use ($recheck, $amount) {
+            if (DB::table(self::RECHECK_TABLE)->where('id', $recheck->id)->delete() !== 1) {
+                return false;
+            }
+
+            CharacterContribution::where('corporation_id', (int) $recheck->corporation_id)
+                ->where('character_id', (int) $recheck->character_id)
+                ->where('period', (string) $recheck->period)
+                ->update([
+                    'donation_voluntary_amount' => DB::raw('GREATEST(donation_voluntary_amount - ' . $amount . ', 0)'),
+                    'donation_voluntary_count'  => DB::raw('GREATEST(donation_voluntary_count, 1) - 1'),
+                    'tax_payment_amount'        => DB::raw('tax_payment_amount + ' . $amount),
+                    'tax_payment_count'         => DB::raw('tax_payment_count + 1'),
+                ]);
+
+            return true;
+        });
     }
 
     /**
@@ -708,7 +930,7 @@ class ContributionService
     {
         // Fixed before the first watermark lands, or an install that had
         // scanned nothing would read its own history the pre-3.0.3 way.
-        $this->secondPartyFrom();
+        $this->before303Upto();
         Settings::setSetting(self::WATERMARK_KEY, $watermark);
     }
 

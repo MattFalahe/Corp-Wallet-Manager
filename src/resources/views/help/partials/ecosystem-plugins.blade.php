@@ -12,7 +12,7 @@
             'icon' => 'fa-gem',
             'url' => 'https://github.com/MattFalahe/Mining-Manager',
             'text' => 'Mining and moon tracking, with the mining tax bills and payments of every member.',
-            'here' => 'Top Contributors tells mining tax payments from voluntary donations by the payments Mining Manager took as tax, and shows paid against owed. The member page shows a tax compliance card, and tax compliance reaches HR Manager and the other plugins through Manager Core. Corp Wallet Manager reads it directly, so this works without Manager Core.',
+            'here' => 'Top Contributors tells mining tax payments from voluntary donations by Mining Manager\'s tax codes and the payments it took as tax, and shows paid against owed. The member page shows a tax compliance card, and tax compliance reaches HR Manager and the other plugins through Manager Core. Corp Wallet Manager reads it directly, so this works without Manager Core.',
         ],
         'ratting-manager' => [
             'icon' => 'fa-crosshairs',

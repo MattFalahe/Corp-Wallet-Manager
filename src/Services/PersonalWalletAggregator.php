@@ -3,6 +3,7 @@
 namespace CorpWalletManager\Services;
 
 use Carbon\Carbon;
+use CorpWalletManager\Models\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -24,6 +25,11 @@ class PersonalWalletAggregator
 {
     /** Aggregate table the job writes and the read endpoint queries. */
     private const TABLE = 'corpwalletmanager_personal_wallet_aggregates';
+
+    /** corpwalletmanager_settings key: payments from this time on can show as Mining Tax. */
+    private const MINING_TAX_FROM_KEY = 'personal_wallet_mining_tax_from';
+
+    private ?Carbon $miningTaxFrom = null;
 
     /**
      * Human-readable label for a SeAT `ref_type` slug. Mirrors the
@@ -172,26 +178,49 @@ class PersonalWalletAggregator
             ];
         }
 
-        // 3) Top 5 expense ref_types for this character / period.
+        // Tax paid to Mining Manager leaves the wallet as a plain
+        // player_donation; it shows as Mining Tax so the member sees what
+        // the transfer was.
+        $miningTax = $this->miningTaxPayments($characterId, $periodStart, $periodEnd);
+        $miningTaxAmount = array_sum($miningTax);
+
+        // 3) Top 5 expense ref_types for this character / period. Not
+        // limited in SQL: Mining Tax splits off player_donation first,
+        // which can change the top 5.
         $topExpenseRefRows = DB::table('character_wallet_journals')
             ->where('character_id', $characterId)
             ->whereBetween('date', [$periodStart, $periodEnd])
             ->where('amount', '<', 0)
             ->groupBy('ref_type')
             ->selectRaw('ref_type, SUM(-amount) AS amount, COUNT(*) AS cnt')
-            ->orderByDesc('amount')
-            ->limit(5)
             ->get();
         $topExpenseRefTypes = [];
         foreach ($topExpenseRefRows as $r) {
             $rt = (string) ($r->ref_type ?? '');
+            $amount = (float) $r->amount;
+            $count = (int) $r->cnt;
+            if ($rt === 'player_donation' && ! empty($miningTax)) {
+                $topExpenseRefTypes[] = [
+                    'ref_type' => 'mining_tax',
+                    'label'    => 'Mining Tax',
+                    'amount'   => round($miningTaxAmount, 2),
+                    'count'    => count($miningTax),
+                ];
+                $amount = round($amount - $miningTaxAmount, 2);
+                $count -= count($miningTax);
+                if ($count <= 0) {
+                    continue;
+                }
+            }
             $topExpenseRefTypes[] = [
                 'ref_type' => $rt,
                 'label'    => $this->refTypeLabel($rt),
-                'amount'   => (float) $r->amount,
-                'count'    => (int) $r->cnt,
+                'amount'   => $amount,
+                'count'    => $count,
             ];
         }
+        usort($topExpenseRefTypes, fn ($a, $b) => $b['amount'] <=> $a['amount']);
+        $topExpenseRefTypes = array_slice($topExpenseRefTypes, 0, 5);
 
         // 4) Top 5 biggest income transactions for this character / period.
         $topIncomeTxnRows = DB::table('character_wallet_journals')
@@ -226,7 +255,7 @@ class PersonalWalletAggregator
             ->where('amount', '<', 0)
             ->orderBy('amount', 'asc')
             ->limit(5)
-            ->get(['ref_type', 'amount', 'description', 'reason', 'date']);
+            ->get(['id', 'ref_type', 'amount', 'description', 'reason', 'date']);
         $topExpenseTransactions = [];
         foreach ($topExpenseTxnRows as $r) {
             $rt = (string) ($r->ref_type ?? '');
@@ -234,7 +263,7 @@ class PersonalWalletAggregator
                 'date'           => (string) (Carbon::parse($r->date)->format('Y-m-d H:i')),
                 'character_id'   => $characterId,
                 'ref_type'       => $rt,
-                'ref_type_label' => $this->refTypeLabel($rt),
+                'ref_type_label' => isset($miningTax[(int) $r->id]) ? 'Mining Tax' : $this->refTypeLabel($rt),
                 'amount'         => abs((float) $r->amount),
                 'description'    => (string) ($r->description ?? ''),
                 'reason'         => (string) ($r->reason ?? ''),
@@ -280,6 +309,64 @@ class PersonalWalletAggregator
         );
 
         return true;
+    }
+
+    /**
+     * The character's Mining Manager tax payments in a period, keyed by
+     * journal id: outgoing donations Mining Manager took as tax, or whose
+     * reason or description holds one of its tax codes. The member's row
+     * shares its journal id with the corporation's side of the transfer,
+     * which is the one Mining Manager records. Only payments made since
+     * 3.0.3 count, so a month already shown keeps its labels.
+     *
+     * @return array<int, float>  journal id => ISK paid
+     */
+    private function miningTaxPayments(int $characterId, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $contributions = app(ContributionService::class);
+        if (! $contributions->isMmInstalled()) {
+            return [];
+        }
+
+        $from = $this->miningTaxFrom();
+        if ($periodEnd->lt($from)) {
+            return [];
+        }
+
+        $rows = DB::table('character_wallet_journals')
+            ->where('character_id', $characterId)
+            ->where('ref_type', 'player_donation')
+            ->where('amount', '<', 0)
+            ->whereBetween('date', [$periodStart->gt($from) ? $periodStart : $from, $periodEnd])
+            ->get(['id', 'amount', 'reason', 'description']);
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $taken = $contributions->mmTaxPaymentsNow($rows->pluck('id')->all());
+        $paid = [];
+        foreach ($rows as $r) {
+            if (isset($taken[(int) $r->id]) || $contributions->paymentTaxCode($r) !== null) {
+                $paid[(int) $r->id] = abs((float) $r->amount);
+            }
+        }
+
+        return $paid;
+    }
+
+    /** When 3.0.3 first built a personal wallet month: stored once, never moved. */
+    private function miningTaxFrom(): Carbon
+    {
+        if ($this->miningTaxFrom === null) {
+            $stored = Settings::getSetting(self::MINING_TAX_FROM_KEY);
+            if ($stored === null || $stored === '') {
+                $stored = Carbon::now()->toDateTimeString();
+                Settings::setSetting(self::MINING_TAX_FROM_KEY, $stored);
+            }
+            $this->miningTaxFrom = Carbon::parse($stored);
+        }
+
+        return $this->miningTaxFrom;
     }
 
     /**

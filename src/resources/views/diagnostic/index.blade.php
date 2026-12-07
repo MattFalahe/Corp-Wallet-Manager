@@ -911,8 +911,8 @@
                                 <tr><th style="padding-left:18px;">Bucket</th><td><strong>{{ $walletTrace['classification']['bucket'] }}</strong></td></tr>
                                 <tr><th style="padding-left:18px;">Effect on cache</th><td>Increments <code>{{ $walletTrace['classification']['bucket'] }}_amount</code> by {{ number_format(abs((float) $row['amount']), 2) }} on row (corp {{ $row['corporation_id'] }}, character {{ $walletTrace['classification']['character_id'] }}, period {{ $walletTrace['period'] }}).</td></tr>
                             @endif
-                            @if(! empty($walletTrace['pre_second_party']))
-                                <tr><th style="padding-left:18px;">Counted as before 3.0.3</th><td>This row came in before Corp Wallet Manager 3.0.3, which reads the pilot from the second party. It keeps the attribution it was counted with, so a contributions backfill rebuilds its month unchanged.</td></tr>
+                            @if(! empty($walletTrace['pre_303']))
+                                <tr><th style="padding-left:18px;">Counted as before 3.0.3</th><td>This row came in before Corp Wallet Manager 3.0.3, which reads a bounty, ESS or mission pilot from the second party and a Mining Manager tax code from the reason the member typed. It keeps how it was counted, so a contributions backfill rebuilds its month unchanged.</td></tr>
                             @endif
                             <tr><th style="padding-left:18px;">MM tax-code match</th><td>{{ $walletTrace['tax_code_match'] ?? ($walletTrace['mm_installed'] ? 'No match (this entry would be voluntary, not tax)' : 'MM not installed - tax/voluntary split unavailable') }}</td></tr>
                         </tbody>
@@ -1020,7 +1020,7 @@
     <div class="diag-tab-pane {{ $activeTab === 'donation-audit' ? 'active' : '' }}" id="donation-audit">
         <div class="diag-tab-intro">
             <p><strong>What this tab does:</strong> lists every <code>player_donation</code> journal row for a corp + month with the classifier's decision and the MM tax-code match side-by-side. Complements Wallet Trace (which walks one row) by showing the whole month at once so you can verify classification in bulk.</p>
-            <p><strong>When to use:</strong> when Top Contributors shows unexpectedly large voluntary donations and you want to confirm whether the classifier is right (genuinely voluntary), or wrong (the description should have matched an MM tax code but didn't). Suspect rows (sent to voluntary while the description mentions "tax" / "mining") are highlighted so they jump out.</p>
+            <p><strong>When to use:</strong> when Top Contributors shows unexpectedly large voluntary donations and you want to confirm whether the classifier is right (genuinely voluntary), or wrong (the reason or description should have matched an MM tax code but didn't). Suspect rows (sent to voluntary while the reason or description mentions "tax" / "mining") are highlighted so they jump out. A voluntary row with a tax code came in before 3.0.3, when only the description was searched, and keeps how it was counted.</p>
             <p><strong>Heads up:</strong> queries the journal directly with no caching; expect a brief delay on large months. Capped at the top 500 donations by amount for the period.</p>
         </div>
 
@@ -1081,7 +1081,7 @@
                             <tr><th style="padding-left:18px;">tax_payment total</th><td>{{ number_format($audit['totals']['tax_payment'], 2) }} ISK across {{ $audit['totals']['count_tax'] }} rows</td></tr>
                             <tr><th style="padding-left:18px;">donation_voluntary total</th><td>{{ number_format($audit['totals']['donation_voluntary'], 2) }} ISK across {{ $audit['totals']['count_voluntary'] }} rows</td></tr>
                             <tr><th style="padding-left:18px;">Unattributed (donor &lt; 90M / NPC)</th><td>{{ number_format($audit['totals']['unattributed'], 2) }} ISK across {{ $audit['totals']['count_unattributed'] }} rows</td></tr>
-                            <tr><th style="padding-left:18px;">Suspect rows (voluntary but description hints tax)</th>
+                            <tr><th style="padding-left:18px;">Suspect rows (voluntary but reason or description hints tax)</th>
                                 <td>
                                     @if($audit['totals']['count_suspect'] > 0)
                                         <strong style="color:#fbbf24;">{{ $audit['totals']['count_suspect'] }}</strong> &mdash; highlighted in the table below for review. These are NOT MM-linked, so the only signal that they're tax payments is the description text.
@@ -1162,7 +1162,10 @@
                                             @elseif($e['bucket'] === 'donation_voluntary')
                                                 <span style="color:#a5b4fc;">donation_voluntary</span>
                                                 @if($e['suspect'])
-                                                    <i class="fas fa-exclamation-triangle ml-1" style="color:#fbbf24;" title="Description hints at tax but no MM link and no MM code matched"></i>
+                                                    <i class="fas fa-exclamation-triangle ml-1" style="color:#fbbf24;" title="Reason or description hints at tax but no MM link and no MM code matched"></i>
+                                                @endif
+                                                @if(! empty($e['pre_303']))
+                                                    <i class="fas fa-history ml-1" style="color:#94a3b8;" title="Counted before 3.0.3, when only the description was searched for a tax code"></i>
                                                 @endif
                                             @else
                                                 <em>unattributed</em>

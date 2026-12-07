@@ -30,7 +30,7 @@
         @endif
         <i class="fas fa-gem"></i>
         <h5>Mining tax from Mining Manager</h5>
-        <p>Top Contributors tells mining tax payments from voluntary donations by the payments Mining Manager took as tax, and its Tax Payment column shows paid against owed. The member page shows a tax compliance card.</p>
+        <p>Top Contributors tells mining tax payments from voluntary donations by Mining Manager's tax codes and the payments it took as tax, and its Tax Payment column shows paid against owed. The member page shows a tax compliance card, and its personal wallet shows tax payments as Mining Tax.</p>
         @if($mm['state'] === 'on')
             <span class="badge badge-success eco-tag">With Mining Manager</span>
         @else
