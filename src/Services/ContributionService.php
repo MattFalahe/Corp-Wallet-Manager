@@ -1458,8 +1458,51 @@ class ContributionService
             ];
         }
 
+        // Sort + limit at the grouped level (totals across alts).
+        $contributors = array_values($grouped);
+        usort($contributors, fn ($a, $b) => $b['total_contribution_amount'] <=> $a['total_contribution_amount']);
+        $contributors = array_slice($contributors, 0, max(1, min(100, $limit)));
+
+        // Mining Manager bills a whole SeAT account on its main, and any of
+        // the account's characters may pay it. A main whose alts did the paying
+        // has no row here, so its bill is looked up on every character of the
+        // account and shown on a line of its own.
+        $accountCharacters = $mmAvailable
+            ? $this->accountCharacterIds(array_column($contributors, 'main_character_id'))
+            : [];
+        $billIds = [];
+        foreach ($contributors as $c) {
+            $billIds[] = $c['main_character_id'];
+            array_push($billIds, ...$c['alt_character_ids'], ...($accountCharacters[$c['main_character_id']] ?? []));
+        }
+        $mmTax = $this->getMmTaxBatch(array_values(array_unique(array_map('intval', $billIds))), $period);
+
+        foreach ($contributors as &$c) {
+            $mainId = (int) $c['main_character_id'];
+            $hasRow = array_flip(array_map('intval', $c['alt_character_ids']));
+            foreach (array_unique(array_merge([$mainId], $accountCharacters[$mainId] ?? [])) as $billedId) {
+                $bill = $mmTax[$billedId] ?? null;
+                if (isset($hasRow[$billedId]) || $bill === null || ($bill['owed'] <= 0 && $bill['paid'] <= 0)) {
+                    continue;
+                }
+                $c['alt_character_ids'][] = $billedId;
+                $c['alts'][]              = [
+                    'character_id'              => $billedId,
+                    'is_main'                   => $billedId === $mainId,
+                    'ratting_amount'            => 0.0,
+                    'mission_amount'            => 0.0,
+                    'tax_payment_amount'        => 0.0,
+                    'donation_voluntary_amount' => 0.0,
+                    'industry_amount'           => 0.0,
+                    'withdrawal_amount'         => 0.0,
+                    'total_contribution_amount' => 0.0,
+                ];
+            }
+        }
+        unset($c);
+
         // Resolve names for mains AND alts in one query.
-        $allIds = collect($grouped)
+        $allIds = collect($contributors)
             ->flatMap(fn ($g) => array_merge([$g['main_character_id']], $g['alt_character_ids']))
             ->map(fn ($id) => (int) $id)
             ->unique()
@@ -1487,21 +1530,12 @@ class ContributionService
             }
         }
 
-        // Look up MM tax owed/paid for the period across every character
-        // appearing in the leaderboard (mains and alts). Returns an empty
-        // array when MM is absent or no invoices exist.
-        $mmTax = $this->getMmTaxBatch($allIds, $period);
-
-        // Sort + limit at the grouped level (totals across alts).
-        $contributors = array_values($grouped);
-        usort($contributors, fn ($a, $b) => $b['total_contribution_amount'] <=> $a['total_contribution_amount']);
-        $contributors = array_slice($contributors, 0, max(1, min(100, $limit)));
-
         foreach ($contributors as &$c) {
             $mainId = $c['main_character_id'];
             $c['character_id']   = $mainId; // alias for UI back-compat
             $c['character_name'] = $names[$mainId] ?? ('Character ' . $mainId);
-            $c['alt_count']      = max(0, count(array_unique($c['alt_character_ids'])) - 1);
+            // The main is not always among the rows, so count the others.
+            $c['alt_count']      = count(array_diff(array_unique($c['alt_character_ids']), [$mainId]));
 
             // Aggregate MM tax across (main + alts) onto the main row.
             $mainMmOwed = 0.0;
@@ -2232,6 +2266,69 @@ class ContributionService
         }
 
         return $result;
+    }
+
+    /**
+     * Every character on the SeAT account of each main, by the same
+     * refresh_tokens -> users chain resolveMainCharacterMap() walks.
+     *
+     * @param  array<int,int>  $mainIds
+     * @return array<int, array<int,int>>  main_character_id => character ids
+     */
+    private function accountCharacterIds(array $mainIds): array
+    {
+        if (empty($mainIds)) {
+            return [];
+        }
+
+        $userToMain = DB::table('users')
+            ->whereIn('main_character_id', $mainIds)
+            ->pluck('main_character_id', 'id');
+
+        if ($userToMain->isEmpty()) {
+            return [];
+        }
+
+        $result = [];
+        $tokens = DB::table('refresh_tokens')
+            ->whereIn('user_id', $userToMain->keys()->all())
+            ->whereNull('deleted_at')
+            ->select('user_id', 'character_id')
+            ->get();
+        foreach ($tokens as $token) {
+            $result[(int) $userToMain[$token->user_id]][] = (int) $token->character_id;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Characters Mining Manager billed in the trailing months, read by the
+     * rule getCharacterTaxCompliance() uses: paid, or past due. Mining Manager
+     * bills a SeAT account on its main and takes payment from any of its
+     * characters, so a billed main often has no wallet row of its own.
+     *
+     * @return array<int,int>
+     */
+    public function mmBilledCharacterIds(int $months): array
+    {
+        if (! $this->isMmInstalled() || ! Schema::hasTable('mining_taxes')) {
+            return [];
+        }
+
+        try {
+            return $this->mmCountedTaxes()
+                ->where('period_start', '>=', min($this->periodsForLastMonths($months)) . '-01')
+                ->distinct()
+                ->pluck('character_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        } catch (\Throwable $e) {
+            Log::warning('[Corp Wallet Manager] ContributionService: MM billed-characters lookup failed', [
+                'error' => $e->getMessage(),
+            ]);
+            return [];
+        }
     }
 
     // ------------------------------------------------------------------

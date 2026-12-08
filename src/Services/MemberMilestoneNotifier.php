@@ -5,6 +5,7 @@ namespace CorpWalletManager\Services;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use CorpWalletManager\Models\CharacterContribution;
 use CorpWalletManager\Models\MemberMilestoneState;
 
@@ -30,10 +31,10 @@ use CorpWalletManager\Models\MemberMilestoneState;
  *     once.
  *
  *   member.tax.compliance_dropped
- *     Fires when MM tax compliance over the last 3 months falls
- *     below 50% AND was above 50% on the prior run (edge transition,
- *     not continuous). When MM is not installed this event never
- *     fires.
+ *     Fires when MM tax compliance over the last 3 months is below
+ *     50%, at most once per calendar month while it stays there.
+ *     Cleared when compliance recovers. When MM is not installed this
+ *     event never fires.
  *
  * Every publish is guarded by class_exists(\ManagerCore\Topics::class)
  * so CWM running standalone is a complete no-op: state is still
@@ -43,6 +44,8 @@ use CorpWalletManager\Models\MemberMilestoneState;
  * Called once per ComputeCharacterContributions run after the watermark
  * advances. The notifier scans every (corp, character) in the cache for
  * the trailing 12 months, evaluates transitions, and updates state.
+ * Characters MM billed with no row in the cache get the compliance
+ * check alone.
  * Designed to be cheap per-run because most members hold steady; the
  * inner loop is a single state lookup + a couple of cache reads per
  * member.
@@ -61,6 +64,9 @@ class MemberMilestoneNotifier
 
     /** Compliance floor (%) for the tax-compliance-dropped event. */
     private const COMPLIANCE_FLOOR_PCT = 50.0;
+
+    /** Trailing months the compliance reading covers. */
+    private const COMPLIANCE_MONTHS = 3;
 
     /** How many consecutive zero-contribution months trigger a stall. */
     private const STALL_THRESHOLD_MONTHS = 2;
@@ -110,6 +116,29 @@ class MemberMilestoneNotifier
                     Log::warning('[Corp Wallet Manager] MemberMilestoneNotifier: per-member evaluation failed', [
                         'corporation_id' => $row->corporation_id,
                         'character_id'   => $row->character_id,
+                        'error'          => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            // Mining Manager bills a SeAT account on its main and takes the
+            // payment from any of its characters, so a main whose alts pay
+            // has no row in the cohort above. Stall and milestone read the
+            // wallet rows it does not have; compliance reads MM's bills.
+            foreach ($this->billedWithoutRows($cohort) as [$corporationId, $characterId]) {
+                try {
+                    $state = MemberMilestoneState::firstOrNew([
+                        'corporation_id' => $corporationId,
+                        'character_id'   => $characterId,
+                    ]);
+                    if ($this->evaluateCompliance($corporationId, $characterId, $state, $summary)) {
+                        $state->save();
+                    }
+                } catch (\Throwable $e) {
+                    $summary['errors']++;
+                    Log::warning('[Corp Wallet Manager] MemberMilestoneNotifier: billed-member evaluation failed', [
+                        'corporation_id' => $corporationId,
+                        'character_id'   => $characterId,
                         'error'          => $e->getMessage(),
                     ]);
                 }
@@ -185,39 +214,156 @@ class MemberMilestoneNotifier
         }
 
         // ---- Event 3: member.tax.compliance_dropped (MM only) ----
-        $compliance = $this->contributions->getCharacterTaxCompliance($characterId, $corporationId, 3);
-        if ($compliance !== null) {
-            $compliancePct = (float) ($compliance['overall_compliance_pct'] ?? 100);
-            $totalOwed = (float) ($compliance['total_owed'] ?? 0);
-
-            // Only meaningful when there was actually tax owed in the
-            // window; a "100%" reading on zero-owed isn't interesting.
-            if ($totalOwed > 0 && $compliancePct < self::COMPLIANCE_FLOOR_PCT
-                && $state->last_compliance_drop_period !== $currentPeriod) {
-                $this->publish('member.tax.compliance_dropped', [
-                    'corporation_id'        => $corporationId,
-                    'character_id'          => $characterId,
-                    'compliance_pct'        => $compliancePct,
-                    'consecutive_overdue'   => $compliance['consecutive_overdue'] ?? 0,
-                    'total_owed'            => $totalOwed,
-                    'total_paid'            => (float) ($compliance['total_paid'] ?? 0),
-                    'floor_pct'             => self::COMPLIANCE_FLOOR_PCT,
-                    'detected_at'           => Carbon::now()->toIso8601String(),
-                ]);
-                $state->last_compliance_drop_period = $currentPeriod;
-                $dirty = true;
-                $summary['compliance_dropped']++;
-            } elseif ($compliancePct >= self::COMPLIANCE_FLOOR_PCT
-                && $state->last_compliance_drop_period !== null) {
-                // Recovery above floor — clear so the next drop fires.
-                $state->last_compliance_drop_period = null;
-                $dirty = true;
-            }
+        if ($this->evaluateCompliance($corporationId, $characterId, $state, $summary)) {
+            $dirty = true;
         }
 
         if ($dirty) {
             $state->save();
         }
+    }
+
+    /**
+     * member.tax.compliance_dropped for one (corp, character). Changes
+     * $state without saving it and returns whether it changed.
+     */
+    private function evaluateCompliance(int $corporationId, int $characterId, MemberMilestoneState $state, array &$summary): bool
+    {
+        $compliance = $this->contributions->getCharacterTaxCompliance($characterId, $corporationId, self::COMPLIANCE_MONTHS);
+        if ($compliance === null) {
+            return false;
+        }
+
+        $currentPeriod = Carbon::now()->format('Y-m');
+        $compliancePct = (float) ($compliance['overall_compliance_pct'] ?? 100);
+        $totalOwed = (float) ($compliance['total_owed'] ?? 0);
+
+        // Only meaningful when there was actually tax owed in the
+        // window; a "100%" reading on zero-owed isn't interesting.
+        if ($totalOwed > 0 && $compliancePct < self::COMPLIANCE_FLOOR_PCT
+            && $state->last_compliance_drop_period !== $currentPeriod) {
+            $this->publish('member.tax.compliance_dropped', [
+                'corporation_id'        => $corporationId,
+                'character_id'          => $characterId,
+                'compliance_pct'        => $compliancePct,
+                'consecutive_overdue'   => $compliance['consecutive_overdue'] ?? 0,
+                'total_owed'            => $totalOwed,
+                'total_paid'            => (float) ($compliance['total_paid'] ?? 0),
+                'floor_pct'             => self::COMPLIANCE_FLOOR_PCT,
+                'detected_at'           => Carbon::now()->toIso8601String(),
+            ]);
+            $state->last_compliance_drop_period = $currentPeriod;
+            $summary['compliance_dropped']++;
+            return true;
+        }
+
+        if ($compliancePct >= self::COMPLIANCE_FLOOR_PCT && $state->last_compliance_drop_period !== null) {
+            // Recovery above floor — clear so the next drop fires.
+            $state->last_compliance_drop_period = null;
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * [corporation_id, character_id] for each character MM billed in the
+     * compliance window that has no row in the cohort. The corporation is
+     * the one MM reads for the bill, the character's own affiliation, when
+     * the cache tracks it. A main kept in another corporation falls back to
+     * a tracked one its account's other characters are in now; with none,
+     * the bill is not this install's to report.
+     *
+     * @param  iterable<object{corporation_id:int, character_id:int}>  $cohort
+     * @return array<int, array{0:int, 1:int}>
+     */
+    private function billedWithoutRows(iterable $cohort): array
+    {
+        $billed = $this->contributions->mmBilledCharacterIds(self::COMPLIANCE_MONTHS);
+        if (empty($billed) || ! Schema::hasTable('character_affiliations')) {
+            return [];
+        }
+
+        $inCohort = [];
+        $tracked = [];
+        foreach ($cohort as $row) {
+            $inCohort[(int) $row->character_id] = true;
+            $tracked[(int) $row->corporation_id] = true;
+        }
+        $billed = array_values(array_filter($billed, fn ($id) => ! isset($inCohort[$id])));
+        if (empty($billed) || empty($tracked)) {
+            return [];
+        }
+
+        $affiliation = $this->corporationsOf($billed);
+
+        $result = [];
+        $elsewhere = [];
+        foreach ($billed as $characterId) {
+            $corporationId = $affiliation[$characterId] ?? 0;
+            if (isset($tracked[$corporationId])) {
+                $result[] = [$corporationId, $characterId];
+            } else {
+                $elsewhere[] = $characterId;
+            }
+        }
+        if (empty($elsewhere)) {
+            return $result;
+        }
+
+        $userOf = [];
+        foreach (array_chunk($elsewhere, 1000) as $chunk) {
+            $userOf += DB::table('refresh_tokens')
+                ->whereIn('character_id', $chunk)
+                ->whereNull('deleted_at')
+                ->pluck('user_id', 'character_id')
+                ->all();
+        }
+        if (empty($userOf)) {
+            return $result;
+        }
+
+        $accountOf = [];
+        foreach (array_chunk(array_values(array_unique($userOf)), 1000) as $chunk) {
+            $accountOf += DB::table('refresh_tokens')
+                ->whereIn('user_id', $chunk)
+                ->whereNull('deleted_at')
+                ->pluck('user_id', 'character_id')
+                ->all();
+        }
+        $accountCorps = [];
+        foreach ($this->corporationsOf(array_keys($accountOf)) as $characterId => $corporationId) {
+            if (isset($tracked[$corporationId])) {
+                $accountCorps[(int) $accountOf[$characterId]][$corporationId] = true;
+            }
+        }
+
+        foreach ($elsewhere as $characterId) {
+            $corps = array_keys($accountCorps[(int) ($userOf[$characterId] ?? 0)] ?? []);
+            if (! empty($corps)) {
+                $result[] = [min($corps), $characterId];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<int,int>  $characterIds
+     * @return array<int,int>  character_id => corporation_id
+     */
+    private function corporationsOf(array $characterIds): array
+    {
+        $result = [];
+        foreach (array_chunk($characterIds, 1000) as $chunk) {
+            $rows = DB::table('character_affiliations')
+                ->whereIn('character_id', $chunk)
+                ->pluck('corporation_id', 'character_id');
+            foreach ($rows as $characterId => $corporationId) {
+                $result[(int) $characterId] = (int) $corporationId;
+            }
+        }
+        return $result;
     }
 
     /**
