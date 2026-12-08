@@ -7,6 +7,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use CorpWalletManager\Services\ContributionService;
@@ -47,7 +48,29 @@ class ComputeCharacterContributions implements ShouldQueue
 
     public function handle(): void
     {
-        $service = app(ContributionService::class);
+        // corpwalletmanager:recount-mining-tax holds this while it rewrites
+        // past months; rows this run would read wait for the next one. A cache
+        // store that cannot lock must not stop the scan, so that runs unlocked.
+        $lock = null;
+        try {
+            $lock = Cache::lock(ContributionService::CACHE_LOCK, $this->timeout + 60);
+            if (! $lock->get()) {
+                Log::info('ComputeCharacterContributions: the contribution cache is being recounted, skipping this run');
+                return;
+            }
+        } catch (\Throwable $e) {
+            $lock = null;
+        }
+
+        try {
+            $this->scan(app(ContributionService::class));
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    private function scan(ContributionService $service): void
+    {
         $watermark = $service->getWatermark();
 
         // First run: adopt the current high-water mark and instruct the

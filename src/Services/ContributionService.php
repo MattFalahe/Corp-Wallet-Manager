@@ -2,6 +2,7 @@
 
 namespace CorpWalletManager\Services;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -20,8 +21,9 @@ use CorpWalletManager\Services\EntityNameResolver;
  * When Mining Manager is installed, player_donation entries split into
  * tax_payment vs voluntary donation: what MM took as tax, or what carries one
  * of its tax codes. When MM is absent the two collapse into a single donation
- * bucket on read. The split happens at compute time; the one later change is
- * recheckDonations() moving a recent donation MM has since taken as tax.
+ * bucket on read. The split happens at compute time. Two things change it
+ * later: recheckDonations() moving a recent donation MM has since taken as
+ * tax, and recountMiningTax(), run by an operator, counting whole months again.
  *
  * Every Mining Manager reference is class_exists-guarded. CWM has no
  * composer dependency on MM.
@@ -77,6 +79,22 @@ class ContributionService
     private const BEFORE_303_KEY = 'contributions_second_party_from_internal_id';
 
     private ?int $before303Upto = null;
+
+    /** Earliest month corpwalletmanager:recount-mining-tax has counted again, as Y-m; see taxRecounted(). */
+    public const TAX_RECOUNTED_FROM_KEY = 'contributions_tax_recounted_from';
+
+    /** null until read; false when no month was recounted. */
+    private string|false|null $taxRecountedFrom = null;
+
+    /** Set while recountMiningTax() classifies, so every donation is read the current way. */
+    private bool $recountingTax = false;
+
+    /**
+     * Held while anything rewrites the contribution cache outside the hourly
+     * scan, which skips its run while it is held and picks the rows up an
+     * hour later.
+     */
+    public const CACHE_LOCK = 'corpwalletmanager:contributions-cache';
 
     /** Donations counted as voluntary that Mining Manager may still take as tax; see recheckDonations(). */
     private const RECHECK_TABLE = 'corpwalletmanager_donation_rechecks';
@@ -631,15 +649,171 @@ class ContributionService
     /**
      * Does a donation carry a Mining Manager tax code? Rows the scan
      * passed before 3.0.3 were only searched in CCP's description, where a
-     * member's code never is, and keep that.
+     * member's code never is, and keep that unless an operator recounted
+     * their month.
      */
     private function carriesMmTaxCode($row): bool
     {
-        if ($this->readBefore303($row)) {
+        if ($this->readBefore303($row) && ! $this->recountingTax && ! $this->taxRecounted($row)) {
             return $this->extractTaxCode($row->description ?? null) !== null;
         }
 
         return $this->paymentTaxCode($row) !== null;
+    }
+
+    /**
+     * Is this row's month one corpwalletmanager:recount-mining-tax counted
+     * again? The recount always runs up to the current month, so one stored
+     * month covers every recount so far, and a later backfill of those months
+     * keeps what the recount counted.
+     */
+    public function taxRecounted($row): bool
+    {
+        $from = $this->taxRecountedFrom();
+        return $from !== null && substr((string) ($row->date ?? ''), 0, 7) >= $from;
+    }
+
+    public function taxRecountedFrom(): ?string
+    {
+        if ($this->taxRecountedFrom === null) {
+            $stored = Settings::getSetting(self::TAX_RECOUNTED_FROM_KEY);
+            $this->taxRecountedFrom = is_string($stored) && preg_match('/^\d{4}-\d{2}$/', $stored) ? $stored : false;
+        }
+
+        return $this->taxRecountedFrom === false ? null : $this->taxRecountedFrom;
+    }
+
+    /** Remember that months from $period on were recounted, keeping the earliest. */
+    public function markTaxRecountedFrom(string $period): void
+    {
+        $current = $this->taxRecountedFrom();
+        if ($current === null || $period < $current) {
+            Settings::setSetting(self::TAX_RECOUNTED_FROM_KEY, $period);
+            $this->taxRecountedFrom = $period;
+        }
+    }
+
+    /**
+     * Count one corporation's month of donations again, every donation read
+     * the current way: what Mining Manager took as tax, or what carries one
+     * of its tax codes in the reason or the description. Only Tax Payment
+     * and Voluntary Donation change, and only between each other: each
+     * member keeps the same donated ISK and number of donations, so the
+     * total and every other bucket stay as they are. A month where a
+     * member's donations in the cache are not what the journal holds (a
+     * month counted only in part, say the one Corp Wallet Manager was
+     * installed in) is left alone and reported. Only rows the hourly scan
+     * has read are counted, since it adds the rest itself. The caller holds
+     * CACHE_LOCK.
+     *
+     * Writes nothing unless $apply. 'changes' holds, per member whose split
+     * changes, [tax, tax count, voluntary, voluntary count] before and after.
+     *
+     * @return array{changes: array<int, array{before: array, after: array}>, mismatched: int}
+     */
+    public function recountMiningTax(int $corporationId, string $period, bool $apply): array
+    {
+        $result = ['changes' => [], 'mismatched' => 0];
+        $readUpTo = $this->getWatermark();
+        if (! $this->isMmInstalled() || $readUpTo === null) {
+            return $result;
+        }
+
+        $start = Carbon::createFromFormat('Y-m-d H:i:s', $period . '-01 00:00:00')->startOfMonth();
+        $end = $start->copy()->endOfMonth();
+
+        $query = DB::table('corporation_wallet_journals')
+            ->where('corporation_id', $corporationId)
+            ->where('ref_type', 'player_donation')
+            ->where('internal_id', '<=', $readUpTo)
+            ->whereBetween('date', [$start, $end]);
+        $rows = JournalFilters::excludeInternalTransfers($query, $corporationId)->get();
+
+        // Asked fresh: the per-instance cache may hold a "no" from before
+        // Mining Manager took a payment.
+        $taken = $this->mmTaxPaymentsNow($rows->pluck('id')->map(fn ($id) => (int) $id)->all());
+        foreach ($rows as $row) {
+            $this->mmTaxTransactionCache[(int) $row->id] = isset($taken[(int) $row->id]);
+        }
+
+        $after = [];
+        $countedAsTax = [];
+        $this->recountingTax = true;
+        try {
+            foreach ($rows as $row) {
+                $classification = $this->classify($row);
+                if ($classification === null) {
+                    continue;
+                }
+                $char = $classification['character_id'];
+                $after[$char] ??= [0.0, 0, 0.0, 0];
+                $amount = abs((float) $row->amount);
+                if ($classification['bucket'] === 'tax_payment') {
+                    $after[$char][0] += $amount;
+                    $after[$char][1]++;
+                    $countedAsTax[] = (int) $row->id;
+                } else {
+                    $after[$char][2] += $amount;
+                    $after[$char][3]++;
+                }
+            }
+        } finally {
+            $this->recountingTax = false;
+        }
+
+        $before = [];
+        $cached = CharacterContribution::where('corporation_id', $corporationId)
+            ->where('period', $period)
+            ->where(fn ($q) => $q->where('tax_payment_amount', '!=', 0)->orWhere('tax_payment_count', '!=', 0)
+                ->orWhere('donation_voluntary_amount', '!=', 0)->orWhere('donation_voluntary_count', '!=', 0))
+            ->get(['character_id', 'tax_payment_amount', 'tax_payment_count', 'donation_voluntary_amount', 'donation_voluntary_count']);
+        foreach ($cached as $c) {
+            $before[(int) $c->character_id] = [
+                round((float) $c->tax_payment_amount, 2), (int) $c->tax_payment_count,
+                round((float) $c->donation_voluntary_amount, 2), (int) $c->donation_voluntary_count,
+            ];
+        }
+
+        foreach (array_keys($before + $after) as $char) {
+            $was = $before[$char] ?? [0.0, 0, 0.0, 0];
+            $now = $after[$char] ?? [0.0, 0, 0.0, 0];
+            $now = [round($now[0], 2), $now[1], round($now[2], 2), $now[3]];
+            if (abs(($was[0] + $was[2]) - ($now[0] + $now[2])) >= 0.01 || $was[1] + $was[3] !== $now[1] + $now[3]) {
+                $result['mismatched']++;
+            } elseif ($was != $now) {
+                $result['changes'][$char] = ['before' => $was, 'after' => $now];
+            }
+        }
+
+        if ($result['mismatched'] > 0) {
+            $result['changes'] = [];
+            return $result;
+        }
+
+        if ($apply && ! empty($result['changes'])) {
+            DB::transaction(function () use ($corporationId, $period, $result) {
+                foreach ($result['changes'] as $char => $change) {
+                    [$tax, $taxCount, $vol, $volCount] = $change['after'];
+                    CharacterContribution::where('corporation_id', $corporationId)
+                        ->where('character_id', $char)
+                        ->where('period', $period)
+                        ->update([
+                            'tax_payment_amount'        => number_format($tax, 2, '.', ''),
+                            'tax_payment_count'         => $taxCount,
+                            'donation_voluntary_amount' => number_format($vol, 2, '.', ''),
+                            'donation_voluntary_count'  => $volCount,
+                        ]);
+                }
+            });
+        }
+
+        // A donation counted as tax here would otherwise be moved to tax a
+        // second time when Mining Manager takes it.
+        if ($apply && $this->recheckTableExists()) {
+            $this->recordRechecks([], $countedAsTax);
+        }
+
+        return $result;
     }
 
     /**
@@ -1041,7 +1215,7 @@ class ContributionService
      */
     public function getCharacterEntries(int $characterId, int $corporationId, int $months = 6, float $minAmount = 0): array
     {
-        $from = now()->subMonths(max(1, $months));
+        $from = now()->subMonthsNoOverflow(max(1, $months));
 
         $rows = DB::table('corporation_wallet_journals')
             ->where('corporation_id', $corporationId)
@@ -1099,7 +1273,7 @@ class ContributionService
      */
     public function getCorpOutflows(int $corporationId, int $months = 3): array
     {
-        $from = now()->subMonths(max(1, $months));
+        $from = now()->subMonthsNoOverflow(max(1, $months));
 
         $rows = DB::table('corporation_wallet_journals')
             ->where('corporation_id', $corporationId)
@@ -2033,7 +2207,7 @@ class ContributionService
         $now = now();
         $periods = [];
         for ($i = $months - 1; $i >= 0; $i--) {
-            $periods[] = $now->copy()->subMonths($i)->format('Y-m');
+            $periods[] = $now->copy()->subMonthsNoOverflow($i)->format('Y-m');
         }
         return $periods;
     }
@@ -2129,7 +2303,7 @@ class ContributionService
         // Period validated upstream; safe to parse.
         [$y, $m] = array_map('intval', explode('-', $period));
         $first = \Carbon\Carbon::createFromDate($y, $m, 1);
-        return $first->copy()->subMonth()->format('Y-m');
+        return $first->copy()->subMonthNoOverflow()->format('Y-m');
     }
 
     /**
@@ -3090,7 +3264,7 @@ class ContributionService
         $now = now();
         $periods = [];
         for ($i = 0; $i < $months; $i++) {
-            $periods[] = $now->copy()->subMonths($i)->format('Y-m');
+            $periods[] = $now->copy()->subMonthsNoOverflow($i)->format('Y-m');
         }
         return $periods;
     }

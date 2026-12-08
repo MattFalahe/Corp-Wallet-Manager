@@ -123,7 +123,7 @@ class ComputeDivisionDailyPrediction implements ShouldQueue
             throw new \InvalidArgumentException('Invalid corporation or division ID');
         }
 
-        $sixMonthsAgo = Carbon::now()->subMonths(6)->startOfMonth();
+        $sixMonthsAgo = Carbon::now()->subMonthsNoOverflow(6)->startOfMonth();
         
         $balances = DivisionBalance::where('corporation_id', $corporationId)
             ->where('division_id', $divisionId)

@@ -160,7 +160,7 @@ class AnalyticsController extends Controller
             $currentBalance = (float)($currentBalanceQuery->first()->total ?? 0);
             
             // Get 3-month average balance
-            $threeMonthsAgo = Carbon::now()->subMonths(3)->startOfMonth();
+            $threeMonthsAgo = Carbon::now()->subMonthsNoOverflow(3)->startOfMonth();
             $avgBalanceQuery = MonthlyBalance::where('month', '>=', $threeMonthsAgo->format('Y-m'));
             
             if ($corporationId) {
@@ -170,7 +170,7 @@ class AnalyticsController extends Controller
             $avgBalance = $avgBalanceQuery->avg('balance') ?? 0;
             
             // Get income/expense ratio for last month
-            $lastMonth = Carbon::now()->subMonth()->startOfMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow()->startOfMonth();
             $financialsQuery = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $lastMonth->month)
                 ->whereYear('date', $lastMonth->year)
@@ -353,7 +353,7 @@ class AnalyticsController extends Controller
             
             // Current month data
             $currentMonth = Carbon::now()->startOfMonth();
-            $lastMonth = Carbon::now()->subMonth()->startOfMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow()->startOfMonth();
             
             // Get monthly financials
             $monthlyQuery = DB::table('corporation_wallet_journals')
@@ -888,8 +888,8 @@ class AnalyticsController extends Controller
             $corporationId = $this->getCorporationId($request);
             
             // Get last month's last day
-            $lastMonth = Carbon::now()->subMonth()->endOfMonth();
-            $lastMonthStart = Carbon::now()->subMonth()->startOfMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow()->endOfMonth();
+            $lastMonthStart = Carbon::now()->subMonthNoOverflow()->startOfMonth();
             
             // Get the balance at the end of last month
             $query = DB::table('corporation_wallet_journals')
@@ -941,7 +941,7 @@ class AnalyticsController extends Controller
             return response()->json([
                 'error' => 'Unable to fetch last month balance',
                 'closing_balance' => 0,
-                'month' => Carbon::now()->subMonth()->format('Y-m')
+                'month' => Carbon::now()->subMonthNoOverflow()->format('Y-m')
             ], 500);
         }
     }

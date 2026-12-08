@@ -74,7 +74,7 @@ class RattingIncomeService
             ->where('corporation_id', $corporationId)
             ->where('second_party_id', $characterId)
             ->whereIn('ref_type', self::RAT_REF_TYPES)
-            ->where('date', '>=', now()->subMonths($months));
+            ->where('date', '>=', now()->subMonthsNoOverflow($months));
     }
 
     private function cacheKey(string $kind, int $characterId, int $corporationId, int $months): string

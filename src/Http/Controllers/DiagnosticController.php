@@ -1348,12 +1348,13 @@ class DiagnosticController extends Controller
             'party_names'           => $partyNames,
             // Rows the scan passed before 3.0.3 keep how they were counted:
             // bounty, ESS and mission rows with the second party unread,
-            // donations with a tax code looked for in the description only.
+            // donations with a tax code looked for in the description only,
+            // unless an operator recounted the donations' month.
             'pre_303'               => $service->readBefore303($row) && (in_array($row->ref_type ?? null, [
                     'bounty_prizes', 'bounty_prize', 'bounty_prize_corporation_tax', 'ess_escrow_transfer',
                     'agent_mission_reward', 'agent_mission_time_bonus_reward',
                     'agent_mission_reward_corporation_tax', 'agent_mission_time_bonus_reward_corporation_tax',
-                ], true) || (($row->ref_type ?? null) === 'player_donation' && $service->isMmInstalled())),
+                ], true) || (($row->ref_type ?? null) === 'player_donation' && $service->isMmInstalled() && ! $service->taxRecounted($row))),
         ];
     }
 

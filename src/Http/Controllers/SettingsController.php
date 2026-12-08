@@ -553,7 +553,7 @@ class SettingsController extends Controller
             }
 
             $months = max(1, min(12, (int) $request->get('months', 6)));
-            $from = Carbon::now()->subMonths($months)->startOfMonth();
+            $from = Carbon::now()->subMonthsNoOverflow($months)->startOfMonth();
 
             $rows = DB::table('corporation_wallet_journals')
                 ->where('corporation_id', $corporationId)

@@ -118,7 +118,7 @@ class ComputeDailyPrediction implements ShouldQueue
      */
     private function getCorporationsWithSufficientData()
     {
-        $threeMonthsAgo = Carbon::now()->subMonths(3)->format('Y-m');
+        $threeMonthsAgo = Carbon::now()->subMonthsNoOverflow(3)->format('Y-m');
         
         return MonthlyBalance::where('month', '>=', $threeMonthsAgo)
             ->select('corporation_id')
@@ -254,7 +254,7 @@ class ComputeDailyPrediction implements ShouldQueue
      */
     private function hasEnoughHistoricalData($corporationId)
     {
-        $threeMonthsAgo = Carbon::now()->subMonths(3);
+        $threeMonthsAgo = Carbon::now()->subMonthsNoOverflow(3);
         
         $dataPointsQuery = DB::table('corporation_wallet_journals')
             ->where('corporation_id', $corporationId)
@@ -274,7 +274,7 @@ class ComputeDailyPrediction implements ShouldQueue
     private function computeSimplePredictions($corporationId)
     {
         // Your existing simple prediction logic as fallback
-        $sixMonthsAgo = Carbon::now()->subMonths(6)->startOfMonth();
+        $sixMonthsAgo = Carbon::now()->subMonthsNoOverflow(6)->startOfMonth();
         
         $balances = MonthlyBalance::where('corporation_id', $corporationId)
             ->where('month', '>=', $sixMonthsAgo->format('Y-m'))
@@ -343,7 +343,7 @@ class ComputeDailyPrediction implements ShouldQueue
             // were actually trained on (no internal-transfer noise).
             $dataPointsQuery = DB::table('corporation_wallet_journals')
                 ->where('corporation_id', $corporationId)
-                ->where('date', '>=', Carbon::now()->subMonths(12));
+                ->where('date', '>=', Carbon::now()->subMonthsNoOverflow(12));
             $dataPointsQuery = JournalFilters::excludeInternalTransfers($dataPointsQuery, (int) $corporationId);
 
             // Calculate and store prediction quality metrics
@@ -544,7 +544,7 @@ class ComputeDailyPrediction implements ShouldQueue
      */
     private function calculateTrendStrength($corporationId)
     {
-        $sixMonthsAgo = Carbon::now()->subMonths(6);
+        $sixMonthsAgo = Carbon::now()->subMonthsNoOverflow(6);
         
         $monthlyBalances = MonthlyBalance::where('corporation_id', $corporationId)
             ->where('month', '>=', $sixMonthsAgo->format('Y-m'))

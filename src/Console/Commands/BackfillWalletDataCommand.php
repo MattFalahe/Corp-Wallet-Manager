@@ -130,11 +130,11 @@ class BackfillWalletDataCommand extends Command
                 $endDate   = $startDate->copy()->endOfMonth();
                 $query->whereBetween('date', [$startDate, $endDate]);
             } elseif ($recent) {
-                $query->where('date', '>=', Carbon::now()->subMonth()->startOfMonth());
+                $query->where('date', '>=', Carbon::now()->subMonthNoOverflow()->startOfMonth());
             } elseif ($all) {
                 // No date filter.
             } else {
-                $query->where('date', '>=', Carbon::now()->subMonths(max(1, $monthsOpt))->startOfMonth());
+                $query->where('date', '>=', Carbon::now()->subMonthsNoOverflow(max(1, $monthsOpt))->startOfMonth());
             }
 
             if ($corporationId) {
@@ -199,7 +199,7 @@ class BackfillWalletDataCommand extends Command
 
             // Predictions (cheap, no per-row progress).
             $this->info('Recomputing next-month predictions...');
-            $threeMonthsAgo = Carbon::now()->subMonths(3)->startOfMonth();
+            $threeMonthsAgo = Carbon::now()->subMonthsNoOverflow(3)->startOfMonth();
             $recentCorporations = MonthlyBalance::where('month', '>=', $threeMonthsAgo->format('Y-m'))
                 ->distinct('corporation_id')
                 ->pluck('corporation_id');
@@ -218,7 +218,7 @@ class BackfillWalletDataCommand extends Command
 
                     $avg = $corpBalances->avg('balance');
                     if ($avg !== null && is_numeric($avg)) {
-                        $nextMonth = now()->addMonth()->startOfMonth();
+                        $nextMonth = now()->addMonthNoOverflow()->startOfMonth();
                         Prediction::updateOrCreate(
                             [
                                 'corporation_id' => $corpId,

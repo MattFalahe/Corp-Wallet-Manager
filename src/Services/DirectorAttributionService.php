@@ -123,7 +123,7 @@ class DirectorAttributionService
         ];
 
         try {
-            $from = now()->subMonths($months);
+            $from = now()->subMonthsNoOverflow($months);
 
             // Pull the candidate withdrawal rows. amount is signed
             // negative for outflows, so a threshold of 50M ISK means

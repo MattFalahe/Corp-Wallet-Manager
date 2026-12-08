@@ -91,7 +91,7 @@ class MemberMilestoneNotifier
         $summary = ['stalled' => 0, 'milestone' => 0, 'compliance_dropped' => 0, 'errors' => 0];
 
         try {
-            $twelveMonthsAgo = Carbon::now()->subMonths(12)->format('Y-m');
+            $twelveMonthsAgo = Carbon::now()->subMonthsNoOverflow(12)->format('Y-m');
 
             // Pull the distinct (corp, character) set seen in the cache
             // recently. Filtering NPCs / corp self-attribution with the

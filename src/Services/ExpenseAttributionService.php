@@ -544,7 +544,7 @@ class ExpenseAttributionService
     private function priorPeriod(string $period): string
     {
         [$y, $m] = array_map('intval', explode('-', $period));
-        return Carbon::createFromDate($y, $m, 1)->subMonth()->format('Y-m');
+        return Carbon::createFromDate($y, $m, 1)->subMonthNoOverflow()->format('Y-m');
     }
 
     /**
@@ -558,7 +558,7 @@ class ExpenseAttributionService
         $now = Carbon::now();
         $periods = [];
         for ($i = $months - 1; $i >= 0; $i--) {
-            $periods[] = $now->copy()->subMonths($i)->format('Y-m');
+            $periods[] = $now->copy()->subMonthsNoOverflow($i)->format('Y-m');
         }
         return $periods;
     }

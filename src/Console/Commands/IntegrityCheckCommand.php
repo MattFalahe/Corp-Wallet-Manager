@@ -446,7 +446,7 @@ class IntegrityCheckCommand extends Command
 
         // Clean up old logs (optional)
         $oldLogs = DB::table('corpwalletmanager_recalc_logs')
-            ->where('created_at', '<', now()->subMonths(3))
+            ->where('created_at', '<', now()->subMonthsNoOverflow(3))
             ->count();
 
         if ($oldLogs > 100) {

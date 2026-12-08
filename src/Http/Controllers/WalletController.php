@@ -223,7 +223,7 @@ class WalletController extends Controller
 
             $monthsToShow = min(max((int)$request->get('months', 6), 1), 24); // Between 1 and 24 months
             
-            $startDate = Carbon::today()->subMonths($monthsToShow)->startOfMonth();
+            $startDate = Carbon::today()->subMonthsNoOverflow($monthsToShow)->startOfMonth();
 
             $query = MonthlyBalance::where('month', '>=', $startDate->format('Y-m'))
                 ->orderBy('month');
@@ -445,7 +445,7 @@ class WalletController extends Controller
             $corporationId = $this->getCorporationId($request);
 
             $currentMonth = Carbon::now()->format('Y-m');
-            $lastMonth = Carbon::now()->subMonth()->format('Y-m');
+            $lastMonth = Carbon::now()->subMonthNoOverflow()->format('Y-m');
 
             // Current month balance
             $currentQuery = MonthlyBalance::where('month', $currentMonth);
@@ -466,7 +466,7 @@ class WalletController extends Controller
             $changePercent = $lastBalance != 0 ? ($change / $lastBalance) * 100 : 0;
 
             // Next month prediction
-            $nextMonth = Carbon::now()->addMonth()->startOfMonth();
+            $nextMonth = Carbon::now()->addMonthNoOverflow()->startOfMonth();
             $predictionQuery = Prediction::whereDate('date', $nextMonth);
             if ($corporationId) {
                 $predictionQuery->where('corporation_id', $corporationId);
@@ -502,9 +502,9 @@ class WalletController extends Controller
             return response()->json([
                 'error' => 'Unable to fetch summary data',
                 'current_month' => ['month' => Carbon::now()->format('Y-m'), 'balance' => 0],
-                'last_month' => ['month' => Carbon::now()->subMonth()->format('Y-m'), 'balance' => 0],
+                'last_month' => ['month' => Carbon::now()->subMonthNoOverflow()->format('Y-m'), 'balance' => 0],
                 'change' => ['absolute' => 0, 'percent' => 0],
-                'prediction' => ['month' => Carbon::now()->addMonth()->format('Y-m'), 'balance' => 0],
+                'prediction' => ['month' => Carbon::now()->addMonthNoOverflow()->format('Y-m'), 'balance' => 0],
                 'corporation_id' => $request->get('corporation_id'),
             ], 500);
         }
@@ -690,7 +690,7 @@ class WalletController extends Controller
             $corporationId = $this->getCorporationId($request);
             $months = min(max((int)$request->get('months', 6), 1), 24);
             
-            $startDate = Carbon::now()->subMonths($months)->startOfMonth();
+            $startDate = Carbon::now()->subMonthsNoOverflow($months)->startOfMonth();
             
             // Get monthly balances and calculate cumulative
             $query = MonthlyBalance::where('month', '>=', $startDate->format('Y-m'))
@@ -747,7 +747,7 @@ class WalletController extends Controller
             $corporationId = $this->getCorporationId($request);
             $months = min(max((int)$request->get('months', 6), 1), 24);
             
-            $startDate = Carbon::now()->subMonths($months)->startOfMonth();
+            $startDate = Carbon::now()->subMonthsNoOverflow($months)->startOfMonth();
             
             $query = DB::table('corporation_wallet_journals')
                 ->selectRaw('
@@ -811,7 +811,7 @@ class WalletController extends Controller
             $type = $request->get('type', 'expense'); // 'income' or 'expense'
             $months = (int)$request->get('months', 1); // Default to current month
             
-            $startDate = Carbon::now()->subMonths($months)->startOfMonth();
+            $startDate = Carbon::now()->subMonthsNoOverflow($months)->startOfMonth();
             
             // Build the query
             $query = DB::table('corporation_wallet_journals')
@@ -967,7 +967,7 @@ class WalletController extends Controller
             
             // Get basic health metrics without sensitive details
             $currentMonth = Carbon::now()->format('Y-m');
-            $lastMonth = Carbon::now()->subMonth()->format('Y-m');
+            $lastMonth = Carbon::now()->subMonthNoOverflow()->format('Y-m');
             
             // Current month balance trend
             $currentQuery = MonthlyBalance::where('month', $currentMonth);
@@ -1073,7 +1073,7 @@ class WalletController extends Controller
             $activityPercentage = $activityTarget > 0 ? min(100, ($transactions / $activityTarget) * 100) : 0;
             
             // Calculate growth
-            $lastMonth = Carbon::now()->subMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow();
             $lastMonthBalance = MonthlyBalance::where('month', $lastMonth->format('Y-m'));
             if ($corporationId) {
                 $lastMonthBalance->where('corporation_id', $corporationId);
@@ -1273,7 +1273,7 @@ class WalletController extends Controller
                 $daysUntilDividend = $dividendDay - $currentDay;
                 $dividendDate = Carbon::now()->day($dividendDay);
             } else {
-                $nextMonth = Carbon::now()->addMonth()->day($dividendDay);
+                $nextMonth = Carbon::now()->addMonthNoOverflow()->day($dividendDay);
                 $daysUntilDividend = Carbon::now()->diffInDays($nextMonth);
                 $dividendDate = $nextMonth;
             }
@@ -1351,7 +1351,7 @@ class WalletController extends Controller
             $currentTransactions = $transactionQuery->count();
 
             // Last month transactions for comparison
-            $lastMonth = Carbon::now()->subMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow();
             $lastMonthQuery = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $lastMonth->month)
                 ->whereYear('date', $lastMonth->year);
@@ -1581,7 +1581,7 @@ class WalletController extends Controller
             $currentTransactions = $transactionQuery->count();
 
             // Last month transactions
-            $lastMonth = Carbon::now()->subMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow();
             $lastMonthQuery = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $lastMonth->month)
                 ->whereYear('date', $lastMonth->year);
@@ -1677,7 +1677,7 @@ class WalletController extends Controller
     private function calculateGrowthScore($corporationId)
     {
         $currentMonth = Carbon::now()->format('Y-m');
-        $lastMonth = Carbon::now()->subMonth()->format('Y-m');
+        $lastMonth = Carbon::now()->subMonthNoOverflow()->format('Y-m');
         
         $currentQuery = MonthlyBalance::where('month', $currentMonth);
         $lastQuery = MonthlyBalance::where('month', $lastMonth);
@@ -3206,7 +3206,7 @@ class WalletController extends Controller
     private function priorPeriod(string $period): string
     {
         if (! preg_match('/^(\d{4})-(\d{2})$/', $period, $m)) {
-            return Carbon::now()->subMonth()->format('Y-m');
+            return Carbon::now()->subMonthNoOverflow()->format('Y-m');
         }
         $year = (int) $m[1];
         $month = (int) $m[2];

@@ -212,7 +212,7 @@ class AllianceTaxService
         $iterations = 0;
         while ($cursor->lte($end) && $iterations < 24) {
             $periods[] = $cursor->format('Y-m');
-            $cursor->addMonth();
+            $cursor->addMonthNoOverflow();
             $iterations++;
         }
 
@@ -578,7 +578,7 @@ class AllianceTaxService
         $now = Carbon::now();
         $periods = [];
         for ($i = $months - 1; $i >= 0; $i--) {
-            $periods[] = $now->copy()->subMonths($i)->format('Y-m');
+            $periods[] = $now->copy()->subMonthsNoOverflow($i)->format('Y-m');
         }
         return $periods;
     }

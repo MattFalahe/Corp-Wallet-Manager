@@ -43,12 +43,12 @@ class BackfillCharacterContributionsCommand extends Command
     public function handle()
     {
         $months = max(1, (int) $this->option('months'));
-        $from   = Carbon::now()->subMonths($months)->startOfMonth();
+        $from   = Carbon::now()->subMonthsNoOverflow($months)->startOfMonth();
 
         // Periods covered by the backfill window (newest first for display).
         $periods = [];
         for ($i = 0; $i < $months; $i++) {
-            $periods[] = Carbon::now()->subMonths($i)->format('Y-m');
+            $periods[] = Carbon::now()->subMonthsNoOverflow($i)->format('Y-m');
         }
         // Ascending for the progress sweep.
         $periodsAsc = array_reverse($periods);

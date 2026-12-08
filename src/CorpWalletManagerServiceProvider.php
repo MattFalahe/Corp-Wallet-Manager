@@ -15,6 +15,7 @@ use CorpWalletManager\Console\Commands\BacktestPredictionsCommand;
 use CorpWalletManager\Console\Commands\DetectWalletAlertsCommand;
 use CorpWalletManager\Console\Commands\ComputeCharacterContributionsCommand;
 use CorpWalletManager\Console\Commands\BackfillCharacterContributionsCommand;
+use CorpWalletManager\Console\Commands\RecountMiningTaxCommand;
 use CorpWalletManager\Console\Commands\DispatchScheduledReportsCommand;
 use CorpWalletManager\Console\Commands\ComputePersonalWalletAggregatesCommand;
 use CorpWalletManager\Console\Commands\InitializeCommand;
@@ -268,6 +269,7 @@ class CorpWalletManagerServiceProvider extends AbstractSeatPlugin
             DetectWalletAlertsCommand::class,
             ComputeCharacterContributionsCommand::class,
             BackfillCharacterContributionsCommand::class,
+            RecountMiningTaxCommand::class,
             DispatchScheduledReportsCommand::class,
             ComputePersonalWalletAggregatesCommand::class,
             InitializeCommand::class,

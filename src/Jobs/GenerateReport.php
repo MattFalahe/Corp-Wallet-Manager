@@ -945,7 +945,7 @@ class GenerateReport implements ShouldQueue
                 'net'      => (float) ($row->net ?? 0),
                 'tx_count' => (int) ($row->tx_count ?? 0),
             ];
-            $cursor->addMonth();
+            $cursor->addMonthNoOverflow();
             $iterations++;
         }
 
@@ -1494,7 +1494,7 @@ class GenerateReport implements ShouldQueue
         $iterations = 0;
         while ($cursor->lte($end) && $iterations < 24) {
             $periods[] = $cursor->format('Y-m');
-            $cursor->addMonth();
+            $cursor->addMonthNoOverflow();
             $iterations++;
         }
         return $periods;

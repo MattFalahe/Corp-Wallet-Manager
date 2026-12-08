@@ -1500,6 +1500,17 @@
                         {!! trans('corpwalletmanager::help.cmd_backfill_contributions_options') !!}
                         <strong>{{ trans('corpwalletmanager::help.example') }}:</strong> <code>php artisan corpwalletmanager:backfill-contributions --months=12</code>
                     </p>
+
+                    <h5>{{ trans('corpwalletmanager::help.cmd_recount_mining_tax') }} {!! $newBadge !!}</h5>
+                    <code>php artisan corpwalletmanager:recount-mining-tax</code>
+                    <p style="margin-left: 15px; color: #9ca3af;">
+                        <strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {{ trans('corpwalletmanager::help.cmd_recount_mining_tax_purpose') }}<br>
+                        <strong>{{ trans('corpwalletmanager::help.when_to_use') }}:</strong> {{ trans('corpwalletmanager::help.cmd_recount_mining_tax_when') }}<br>
+                        <strong>{{ trans('corpwalletmanager::help.what_it_does') }}:</strong> {!! trans('corpwalletmanager::help.cmd_recount_mining_tax_desc') !!}<br>
+                        <strong>{{ trans('corpwalletmanager::help.options') }}:</strong>
+                        {!! trans('corpwalletmanager::help.cmd_recount_mining_tax_options') !!}
+                        <strong>{{ trans('corpwalletmanager::help.example') }}:</strong> <code>php artisan corpwalletmanager:recount-mining-tax --months=6</code>, then the same with <code>--apply</code>
+                    </p>
                 </div>
 
                 <div class="info-box">

@@ -114,11 +114,11 @@ class BackfillDivisionWalletDataCommand extends Command
                 $endDate   = $startDate->copy()->endOfMonth();
                 $query->whereBetween('date', [$startDate, $endDate]);
             } elseif ($recent) {
-                $query->where('date', '>=', Carbon::now()->subMonth()->startOfMonth());
+                $query->where('date', '>=', Carbon::now()->subMonthNoOverflow()->startOfMonth());
             } elseif ($all) {
                 // No date filter.
             } else {
-                $query->where('date', '>=', Carbon::now()->subMonths(max(1, $monthsOpt))->startOfMonth());
+                $query->where('date', '>=', Carbon::now()->subMonthsNoOverflow(max(1, $monthsOpt))->startOfMonth());
             }
 
             if ($corporationId) {

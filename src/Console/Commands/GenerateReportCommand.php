@@ -62,7 +62,7 @@ class GenerateReportCommand extends Command
             }
             $startMonth = (($quarter - 1) * 3) + 1;
             $from = Carbon::create($year, $startMonth, 1)->startOfDay();
-            $to   = $from->copy()->addMonths(3)->subDay()->endOfDay();
+            $to   = $from->copy()->addMonthsNoOverflow(3)->subDay()->endOfDay();
             $period = 'quarterly';
         } elseif (! $from || ! $to) {
             // Calculate date range based on period if not provided
@@ -78,7 +78,7 @@ class GenerateReportCommand extends Command
                 case 'monthly':
                 default:
                     $to = Carbon::now();
-                    $from = Carbon::now()->subMonth();
+                    $from = Carbon::now()->subMonthNoOverflow();
                     break;
             }
         } else {
