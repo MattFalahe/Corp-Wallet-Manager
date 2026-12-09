@@ -89,10 +89,6 @@ class RecountMiningTaxCommand extends Command
         $leftAlone = [];
 
         try {
-            if ($apply) {
-                $service->markTaxRecountedFrom($periods[0]);
-            }
-
             foreach ($corporations as $corporationId) {
                 foreach ($periods as $period) {
                     $result = $service->recountMiningTax($corporationId, $period, $apply);

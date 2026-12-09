@@ -23,8 +23,9 @@ class AnalyticsController extends Controller
     */
     public function dailyCashFlow(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $days = min(max((int)$request->get('days', 30), 7), 90); // Between 7 and 90 days
         
             $startDate = Carbon::now()->subDays($days);
@@ -146,8 +147,9 @@ class AnalyticsController extends Controller
      */
     public function healthScore(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Get current balance
             $currentBalanceQuery = DB::table('corporation_wallet_balances')
@@ -263,8 +265,9 @@ class AnalyticsController extends Controller
      */
     public function burnRate(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Get current balance
             $balanceQuery = DB::table('corporation_wallet_balances')
@@ -348,8 +351,9 @@ class AnalyticsController extends Controller
      */
     public function financialRatios(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Current month data
             $currentMonth = Carbon::now()->startOfMonth();
@@ -466,8 +470,9 @@ class AnalyticsController extends Controller
      */
     public function activityHeatmap(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $days = min(max((int)$request->get('days', 90), 30), 365);
             
             $startDate = Carbon::now()->subDays($days);
@@ -534,8 +539,9 @@ class AnalyticsController extends Controller
      */
     public function bestWorstDays(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $days = 30; // Last 30 days
             
             $startDate = Carbon::now()->subDays($days);
@@ -603,8 +609,9 @@ class AnalyticsController extends Controller
      */
     public function weeklyPatterns(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $weeks = 12; // Last 12 weeks
             
             $startDate = Carbon::now()->subWeeks($weeks)->startOfWeek();
@@ -665,8 +672,9 @@ class AnalyticsController extends Controller
      */
     public function divisionPerformance(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             if (!$corporationId) {
                 // Try to get first available
@@ -771,8 +779,9 @@ class AnalyticsController extends Controller
      */
     public function executiveSummary(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Gather all key metrics
             $healthData = json_decode($this->healthScore($request)->getContent(), true);
@@ -884,8 +893,9 @@ class AnalyticsController extends Controller
      */
     public function lastMonthBalance(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Get last month's last day
             $lastMonth = Carbon::now()->subMonthNoOverflow()->endOfMonth();
@@ -951,8 +961,9 @@ class AnalyticsController extends Controller
      */
     public function divisionDailyCashFlow(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $divisionId = $request->get('division_id');
             $days = min(max((int)$request->get('days', 30), 7), 90);
             
@@ -1068,8 +1079,9 @@ class AnalyticsController extends Controller
      */
     public function divisionsList(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             if (!$corporationId) {
                 $corporationId = DB::table('corporation_wallet_balances')
@@ -1202,8 +1214,9 @@ class AnalyticsController extends Controller
      */
     public function topContributors(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'      => false,
@@ -1263,8 +1276,9 @@ class AnalyticsController extends Controller
      */
     public function contributorMix(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success' => false,
@@ -1326,8 +1340,9 @@ class AnalyticsController extends Controller
      */
     public function profitAttribution(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'     => false,
@@ -1373,8 +1388,9 @@ class AnalyticsController extends Controller
      */
     public function rattingManagerCheck(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json(['success' => false, 'available' => false, 'message' => 'Corporation not selected.'], 400);
             }
@@ -1407,8 +1423,9 @@ class AnalyticsController extends Controller
      */
     public function profitAttributionTrend(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'    => false,
@@ -1458,8 +1475,9 @@ class AnalyticsController extends Controller
      */
     public function expenseAttribution(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'     => false,
@@ -1505,8 +1523,9 @@ class AnalyticsController extends Controller
      */
     public function expenseAttributionTrend(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'    => false,
@@ -1559,8 +1578,9 @@ class AnalyticsController extends Controller
      */
     public function planetaryTax(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'   => false,
@@ -1607,8 +1627,9 @@ class AnalyticsController extends Controller
      */
     public function planetaryTaxTrend(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success' => false,
@@ -1666,8 +1687,9 @@ class AnalyticsController extends Controller
      */
     public function allianceTaxReconciliation(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success' => false,

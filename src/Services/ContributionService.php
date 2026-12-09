@@ -80,11 +80,11 @@ class ContributionService
 
     private ?int $before303Upto = null;
 
-    /** Earliest month corpwalletmanager:recount-mining-tax has counted again, as Y-m; see taxRecounted(). */
-    public const TAX_RECOUNTED_FROM_KEY = 'contributions_tax_recounted_from';
+    /** The months corpwalletmanager:recount-mining-tax counted again, a JSON list of "corporation:Y-m"; see taxRecounted(). */
+    public const TAX_RECOUNTED_KEY = 'contributions_tax_recounted_months';
 
-    /** null until read; false when no month was recounted. */
-    private string|false|null $taxRecountedFrom = null;
+    /** null until read; otherwise "corporation:Y-m" => true per recounted month. */
+    private ?array $taxRecountedMonths = null;
 
     /** Set while recountMiningTax() classifies, so every donation is read the current way. */
     private bool $recountingTax = false;
@@ -662,35 +662,39 @@ class ContributionService
     }
 
     /**
-     * Is this row's month one corpwalletmanager:recount-mining-tax counted
-     * again? The recount always runs up to the current month, so one stored
-     * month covers every recount so far, and a later backfill of those months
-     * keeps what the recount counted.
+     * Is this row's month, for its corporation, one
+     * corpwalletmanager:recount-mining-tax counted again? Kept per month
+     * because the recount leaves a mismatched month as it was, and a later
+     * backfill of a recounted month keeps what the recount counted.
      */
     public function taxRecounted($row): bool
     {
-        $from = $this->taxRecountedFrom();
-        return $from !== null && substr((string) ($row->date ?? ''), 0, 7) >= $from;
+        $key = (int) ($row->corporation_id ?? 0) . ':' . substr((string) ($row->date ?? ''), 0, 7);
+        return isset($this->taxRecountedMonths()[$key]);
     }
 
-    public function taxRecountedFrom(): ?string
+    private function taxRecountedMonths(): array
     {
-        if ($this->taxRecountedFrom === null) {
-            $stored = Settings::getSetting(self::TAX_RECOUNTED_FROM_KEY);
-            $this->taxRecountedFrom = is_string($stored) && preg_match('/^\d{4}-\d{2}$/', $stored) ? $stored : false;
+        if ($this->taxRecountedMonths === null) {
+            $stored = json_decode((string) Settings::getSetting(self::TAX_RECOUNTED_KEY, ''), true);
+            $this->taxRecountedMonths = is_array($stored)
+                ? array_fill_keys(array_filter($stored, fn ($k) => is_string($k) && preg_match('/^\d+:\d{4}-\d{2}$/', $k)), true)
+                : [];
         }
 
-        return $this->taxRecountedFrom === false ? null : $this->taxRecountedFrom;
+        return $this->taxRecountedMonths;
     }
 
-    /** Remember that months from $period on were recounted, keeping the earliest. */
-    public function markTaxRecountedFrom(string $period): void
+    private function markTaxRecounted(int $corporationId, string $period): void
     {
-        $current = $this->taxRecountedFrom();
-        if ($current === null || $period < $current) {
-            Settings::setSetting(self::TAX_RECOUNTED_FROM_KEY, $period);
-            $this->taxRecountedFrom = $period;
+        $months = $this->taxRecountedMonths();
+        $key = $corporationId . ':' . $period;
+        if (isset($months[$key])) {
+            return;
         }
+        $months[$key] = true;
+        Settings::setSetting(self::TAX_RECOUNTED_KEY, json_encode(array_keys($months)));
+        $this->taxRecountedMonths = $months;
     }
 
     /**
@@ -811,6 +815,11 @@ class ContributionService
         // second time when Mining Manager takes it.
         if ($apply && $this->recheckTableExists()) {
             $this->recordRechecks([], $countedAsTax);
+        }
+
+        // Marked even with no change: the month now reads the current way.
+        if ($apply) {
+            $this->markTaxRecounted($corporationId, $period);
         }
 
         return $result;

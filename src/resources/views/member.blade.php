@@ -10,12 +10,6 @@
 <div class="corp-wallet-wrapper">
 <div class="row">
     <div class="col-12">
-        @if(session('error'))
-            <div class="alert alert-danger">
-                <i class="fas fa-times"></i> {{ session('error') }}
-            </div>
-        @endif
-
         <!-- Corporation Info -->
         <div class="alert alert-info mb-3">
             <i class="fas fa-info-circle"></i> 

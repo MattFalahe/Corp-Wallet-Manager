@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Settings -> Data Export endpoints.
@@ -70,6 +71,8 @@ class DataExportController extends Controller
                 'success' => true,
                 'exports' => $rows->map(fn ($r) => $this->present($r))->values(),
             ]);
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
         } catch (\Throwable $e) {
             Log::warning('[Corp Wallet Manager] DataExport index error: ' . $e->getMessage());
             return response()->json([

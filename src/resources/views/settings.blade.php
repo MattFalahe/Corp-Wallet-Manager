@@ -151,34 +151,7 @@
 <div class="corp-wallet-wrapper">
 <div class="row">
     <div class="col-12">
-        @if(session('success'))
-            <div class="alert alert-success">
-                <i class="fas fa-check-circle"></i> {{ session('success') }}
-            </div>
-        @endif
-
-        @if(session('warning'))
-            <div class="alert alert-warning">
-                <i class="fas fa-exclamation-triangle"></i> {{ session('warning') }}
-            </div>
-        @endif
-
-        @if(session('error'))
-            <div class="alert alert-danger">
-                <i class="fas fa-times-circle"></i> {{ session('error') }}
-            </div>
-        @endif
-
-        @if($errors->any())
-            <div class="alert alert-danger">
-                <ul class="mb-0">
-                    @foreach($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
+        {{-- Flash messages and validation errors come from SeAT's own layout banner. --}}
         <div class="cwm-settings-wrapper">
             <div class="cwm-settings-sidebar">
                 <div class="card card-dark">
@@ -1785,6 +1758,14 @@ function refreshJobStatus() {
         });
 }
 
+// Access-log rows and Discord role names come from outside this page:
+// escape them before they reach innerHTML.
+function cwmEscapeHtml(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function loadAccessLogs() {
     // Build URL with proper protocol
     const url = window.location.protocol + '//' + window.location.host + '/corp-wallet-manager/settings/access-logs';
@@ -1804,11 +1785,11 @@ function loadAccessLogs() {
                 data.logs.forEach(log => {
                     html += `
                         <tr>
-                            <td>${log.user}</td>
-                            <td><span class="badge badge-info">${log.view}</span></td>
-                            <td>${log.corporation}</td>
-                            <td>${log.accessed_at}</td>
-                            <td><small>${log.ip_address}</small></td>
+                            <td>${cwmEscapeHtml(log.user)}</td>
+                            <td><span class="badge badge-info">${cwmEscapeHtml(log.view)}</span></td>
+                            <td>${cwmEscapeHtml(log.corporation)}</td>
+                            <td>${cwmEscapeHtml(log.accessed_at)}</td>
+                            <td><small>${cwmEscapeHtml(log.ip_address)}</small></td>
                         </tr>
                     `;
                 });
@@ -1871,7 +1852,7 @@ function cwmUpdateRolePreview() {
         var dot = role.color
             ? '<span class="cwm-role-color-dot" style="background:' + role.color + ';"></span>'
             : '';
-        preview.innerHTML = '<span class="cwm-role-pill" title="Discord role id ' + id + '">' + dot + ' <span>@' + role.name + '</span></span>';
+        preview.innerHTML = '<span class="cwm-role-pill" title="Discord role id ' + id + '">' + dot + ' <span>@' + cwmEscapeHtml(role.name) + '</span></span>';
     } else if (kind === 'role' && id) {
         preview.innerHTML = '<span class="cwm-role-pill cwm-role-unknown"><i class="fas fa-question-circle"></i> <span>Role ' + id + ' (not in any installed list)</span></span>';
     } else if (kind === 'user') {
@@ -2298,6 +2279,8 @@ setInterval(loadAccessLogs, 60000);
             var statusLbl = '-';
             if (s.last_status === 'ok') {
                 statusLbl = '<span class="badge badge-success">OK</span>';
+            } else if (s.last_status === 'queued') {
+                statusLbl = '<span class="badge badge-info" title="Waiting for the queue worker to build it">Queued</span>';
             } else if (s.last_status === 'failed') {
                 statusLbl = '<span class="badge badge-danger" title="' + escapeHtml(s.last_error || '') + '">Failed</span>';
             }

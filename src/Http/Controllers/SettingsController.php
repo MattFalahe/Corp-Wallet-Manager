@@ -543,8 +543,9 @@ class SettingsController extends Controller
      */
     public function recentOutgoingRecipients(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'    => false,
@@ -670,8 +671,9 @@ class SettingsController extends Controller
      */
     public function getSelectedCorporation(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
 
             return response()->json([
                 'corporation_id' => $corporationId,

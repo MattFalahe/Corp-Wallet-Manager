@@ -300,8 +300,10 @@ class WalletController extends Controller
             return $refused;
         }
 
+        $corporationId = $this->getCorporationId($request);
+
+
         try {
-            $corporationId = $this->getCorporationId($request);
 
             $today = Carbon::today();
             $monthStart = $today->copy()->startOfMonth();
@@ -353,8 +355,9 @@ class WalletController extends Controller
      */
     public function monthlyComparison(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
 
             $monthsToShow = min(max((int)$request->get('months', 6), 1), 24); // Between 1 and 24 months
             $asOf = $this->memberAsOf();
@@ -439,8 +442,10 @@ class WalletController extends Controller
             return $refused;
         }
 
+        $corporationId = $this->getCorporationId($request);
+
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $days = min(max((int)$request->get('days', 30), 1), 90);
             
             $startDate = Carbon::today();
@@ -530,8 +535,9 @@ class WalletController extends Controller
      */
     public function divisionBreakdown(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Division breakdown requires a corporation ID
             if (!$corporationId) {
@@ -601,8 +607,9 @@ class WalletController extends Controller
      */
     public function summary(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $asOf = $this->memberAsOf();
             $now = $asOf ?? Carbon::now();
 
@@ -691,8 +698,9 @@ class WalletController extends Controller
      */
     public function walletActual(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // If no corporation specified, get the first one we have
             if (!$corporationId) {
@@ -748,8 +756,10 @@ class WalletController extends Controller
             return $refused;
         }
 
+        $corporationId = $this->getCorporationId($request);
+
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $today = Carbon::today();
             
             $query = DB::table('corporation_wallet_journals')
@@ -792,8 +802,9 @@ class WalletController extends Controller
      */
     public function divisionCurrent(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             if (!$corporationId) {
                 // Get first available corporation
@@ -866,8 +877,9 @@ class WalletController extends Controller
      */
     public function balanceHistory(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $months = min(max((int)$request->get('months', 6), 1), 24);
             
             $startDate = Carbon::now()->subMonthsNoOverflow($months)->startOfMonth();
@@ -923,8 +935,9 @@ class WalletController extends Controller
      */
     public function incomeExpense(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $months = min(max((int)$request->get('months', 6), 1), 24);
             
             $startDate = Carbon::now()->subMonthsNoOverflow($months)->startOfMonth();
@@ -986,8 +999,9 @@ class WalletController extends Controller
      */
     public function transactionBreakdown(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $type = $request->get('type', 'expense'); // 'income' or 'expense'
             $months = (int)$request->get('months', 1); // Default to current month
             
@@ -1142,8 +1156,9 @@ class WalletController extends Controller
      */
     public function memberHealth(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $asOf = $this->memberAsOf();
             $now = $asOf ?? Carbon::now();
 
@@ -1224,8 +1239,9 @@ class WalletController extends Controller
      */
     public function memberGoals(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Get goal settings
             $savingsTarget = (float)Settings::getSetting('goal_savings_target', 1000000000);
@@ -1330,8 +1346,9 @@ class WalletController extends Controller
      */
     public function memberMilestones(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             $milestones = [];
             $events = [];
@@ -1543,8 +1560,9 @@ class WalletController extends Controller
      */
     public function memberActivity(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $asOf = $this->memberAsOf();
 
             // Current month transactions
@@ -1618,8 +1636,9 @@ class WalletController extends Controller
      */
     public function memberPerformanceMetrics(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $asOf = $this->memberAsOf();
 
             // Calculate stability (based on daily variance)
@@ -1668,8 +1687,9 @@ class WalletController extends Controller
      */
     public function memberWeeklyPattern(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $weeks = 4; // Last 4 weeks
             $asOf = $this->memberAsOf();
 
@@ -1777,8 +1797,9 @@ class WalletController extends Controller
      */
     public function memberMonthlySummary(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Get balance change
             $summaryData = $this->summary($request)->getData();
@@ -2064,8 +2085,9 @@ class WalletController extends Controller
      */
     public function personalContribution(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
 
             $period = $request->get('period');
             if (! preg_match('/^\d{4}-\d{2}$/', (string) $period)) {
@@ -2285,8 +2307,9 @@ class WalletController extends Controller
      */
     public function memberLeaderboard(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $period = $request->get('period');
             if (! preg_match('/^\d{4}-\d{2}$/', (string) $period)) {
                 $period = Carbon::now()->format('Y-m');
@@ -2439,8 +2462,9 @@ class WalletController extends Controller
      */
     public function personalMmCompliance(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $period = $request->get('period');
             if (! preg_match('/^\d{4}-\d{2}$/', (string) $period)) {
                 $period = Carbon::now()->format('Y-m');
@@ -2544,13 +2568,14 @@ class WalletController extends Controller
      */
     public function personalRatting(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
             $service = app(\CorpWalletManager\Services\RattingManagerService::class);
             if (! $service->isAvailable()) {
                 return response()->json(['available' => false]);
             }
 
-            $corporationId = $this->getCorporationId($request);
             $characterIds = $this->viewerOwnedCharacterIds();
             $months = in_array((int) $request->get('months'), [1, 3, 6, 12], true) ? (int) $request->get('months') : 3;
             if (! $corporationId || empty($characterIds)) {
@@ -2605,8 +2630,9 @@ class WalletController extends Controller
      */
     public function personalMilestones(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $emptyShape = [
                 'corporation_id' => $corporationId,
                 'reached'        => [],
@@ -2752,12 +2778,12 @@ class WalletController extends Controller
      */
     public function personalWalletStats(Request $request)
     {
-        try {
-            // Resolve the corp id only so the existing AuthorizesCorporationAccess
-            // gate runs (consistent with the other personal endpoints), even
-            // though the personal-wallet payload itself isn't corp-scoped.
-            $corporationId = $this->getCorporationId($request);
+        // Resolve the corp id only so the existing AuthorizesCorporationAccess
+        // gate runs (consistent with the other personal endpoints), even
+        // though the personal-wallet payload itself isn't corp-scoped.
+        $corporationId = $this->getCorporationId($request);
 
+        try {
             $period = $request->get('period');
             if (! preg_match('/^\d{4}-\d{2}$/', (string) $period)) {
                 $period = Carbon::now()->format('Y-m');
@@ -3451,14 +3477,18 @@ class WalletController extends Controller
      */
     public function logMemberAccess(Request $request)
     {
+        // Admins read this log in Settings, so nothing in a row comes from
+        // the browser: the corporation is one the viewer may open, and only
+        // the member page calls this.
+        $corporationId = $this->getCorporationId($request);
+
         try {
             $userId = auth()->id();
-            $corporationId = $request->input('corporation_id');
-            
+
             DB::table('corpwalletmanager_access_logs')->insert([
                 'user_id' => $userId,
                 'corporation_id' => $corporationId,
-                'view_type' => $request->input('view', 'member'),
+                'view_type' => 'member',
                 'accessed_at' => Carbon::now(),
                 'ip_address' => $request->ip(),
                 'user_agent' => $request->userAgent(),

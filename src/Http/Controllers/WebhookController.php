@@ -25,6 +25,14 @@ class WebhookController extends Controller
         $creating = ! $request->filled('webhook_id');
         $webhook = $creating ? null : Webhook::find($request->input('webhook_id'));
 
+        // Deleted in another tab while this one had the edit form open:
+        // saving must not quietly make a second webhook.
+        if (! $creating && $webhook === null) {
+            return redirect()
+                ->route('corpwalletmanager.settings')
+                ->with('error', 'That webhook no longer exists, so nothing was saved. Add it again if you still need it.');
+        }
+
         // The URL is never sent back to the page, so on edit a blank field
         // keeps it, unless it can no longer be decrypted.
         $urlRequired = $webhook === null || $webhook->urlLost();

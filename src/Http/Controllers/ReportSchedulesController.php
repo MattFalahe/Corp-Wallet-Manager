@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use CorpWalletManager\Http\Controllers\Concerns\AuthorizesCorporationAccess;
 use CorpWalletManager\Models\ReportSchedule;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * CRUD endpoints for the Settings -> Scheduled Reports panel.
@@ -61,6 +62,8 @@ class ReportSchedulesController extends Controller
                 'success'   => true,
                 'schedules' => $rows->map(fn ($row) => $this->presentRow($row, $corpNames))->values(),
             ]);
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
         } catch (\Throwable $e) {
             Log::warning('[Corp Wallet Manager] ReportSchedules index error: ' . $e->getMessage());
             return response()->json([

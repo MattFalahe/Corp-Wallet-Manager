@@ -84,11 +84,14 @@ class DispatchScheduledReportsCommand extends Command
                     $from,
                     $to,
                     [],
-                    true
+                    true,
+                    (int) $schedule->id
                 ));
 
+                // The job writes ok or failed once it has run: a report that
+                // dies in the queue must not read as delivered.
                 $schedule->last_run_at = $now;
-                $schedule->last_status = 'ok';
+                $schedule->last_status = 'queued';
                 $schedule->last_error  = null;
                 $schedule->next_run_at = $schedule->computeNextRunAt();
                 $schedule->save();

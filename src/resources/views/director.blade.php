@@ -10,12 +10,6 @@
 <div class="corp-wallet-wrapper">
 <div class="row">
     <div class="col-12">
-        @if(session('error'))
-            <div class="alert alert-danger">
-                {{ session('error') }}
-            </div>
-        @endif
-
         <!-- Corporation Selector -->
         <div class="alert alert-info mb-3" id="corp-selector-info">
             <i class="fas fa-info-circle"></i>
@@ -1401,6 +1395,14 @@ if (typeof Chart === 'undefined') {
     console.error('Chart.js failed to load. Assets may not be published correctly.');
 }
 
+// Division names are typed in game by the corporation's directors, so
+// anything the API returns goes through this before it reaches the page.
+function cwmEscape(str) {
+    return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
 // Helper function to build URLs - respects current protocol
 function buildUrl(path) {
     // Use window.location.origin which includes protocol, host, and port
@@ -1610,7 +1612,7 @@ function loadDivisionBreakdown() {
 
                 html += `
                     <tr>
-                        <td>${div.name}</td>
+                        <td>${cwmEscape(div.name)}</td>
                         <td>${formatISK(div.balance, true)}</td>
                         <td class="${changeClass}">
                             <i class="fas ${changeIcon}"></i> ${formatISK(Math.abs(div.change), true)}
@@ -1842,7 +1844,7 @@ function loadIncomeBreakdown() {
                 const legendDiv = document.getElementById('income-legend');
                 let html = '<small class="text-muted">Top Sources:</small><ul class="list-unstyled mb-0">';
                 data.details.slice(0, 5).forEach((item, index) => {
-                    html += `<li><span style="color: ${colors[index]}">●</span> ${item.label}: ${formatISK(item.value, true)}</li>`;
+                    html += `<li><span style="color: ${colors[index]}">●</span> ${cwmEscape(item.label)}: ${formatISK(item.value, true)}</li>`;
                 });
                 html += '</ul>';
                 legendDiv.innerHTML = html;
@@ -1920,7 +1922,7 @@ function loadExpenseBreakdown() {
                 const legendDiv = document.getElementById('expense-legend');
                 let html = '<small class="text-muted">Top Expenses:</small><ul class="list-unstyled mb-0">';
                 data.details.slice(0, 5).forEach((item, index) => {
-                    html += `<li><span style="color: ${colors[index]}">●</span> ${item.label}: ${formatISK(item.value, true)}</li>`;
+                    html += `<li><span style="color: ${colors[index]}">●</span> ${cwmEscape(item.label)}: ${formatISK(item.value, true)}</li>`;
                 });
                 html += '</ul>';
                 legendDiv.innerHTML = html;
@@ -2482,7 +2484,7 @@ function loadDivisionPerformance() {
 
                 tableHtml += `
                     <tr>
-                        <td>${div.name}</td>
+                        <td>${cwmEscape(div.name)}</td>
                         <td>${formatISK(div.balance, true)}</td>
                         <td class="text-success">${formatISK(div.monthly_income, true)}</td>
                         <td class="text-danger">${formatISK(div.monthly_expense, true)}</td>
@@ -2498,7 +2500,7 @@ function loadDivisionPerformance() {
 
             if (data.summary && data.summary.best_performer) {
                 document.getElementById('top-income-sources').innerHTML = `
-                    <li><strong>Best Performer:</strong> ${data.summary.best_performer.name}</li>
+                    <li><strong>Best Performer:</strong> ${cwmEscape(data.summary.best_performer.name)}</li>
                     <li>ROI: ${data.summary.best_performer.roi}%</li>
                     <li>Net Flow: ${formatISK(data.summary.best_performer.net_flow, true)}</li>
                 `;
@@ -2506,7 +2508,7 @@ function loadDivisionPerformance() {
 
             if (data.summary && data.summary.worst_performer) {
                 document.getElementById('top-expense-categories').innerHTML = `
-                    <li><strong>Worst Performer:</strong> ${data.summary.worst_performer.name}</li>
+                    <li><strong>Worst Performer:</strong> ${cwmEscape(data.summary.worst_performer.name)}</li>
                     <li>ROI: ${data.summary.worst_performer.roi}%</li>
                     <li>Net Flow: ${formatISK(data.summary.worst_performer.net_flow, true)}</li>
                 `;
@@ -2992,7 +2994,7 @@ function loadDivisionsList() {
             
             let html = '<option value="">Select a division...</option>';
             data.divisions.forEach(div => {
-                html += `<option value="${div.id}">${div.name} (${formatISK(div.balance, true)})</option>`;
+                html += `<option value="${div.id}">${cwmEscape(div.name)} (${formatISK(div.balance, true)})</option>`;
             });
             selector.innerHTML = html;
             
@@ -3181,7 +3183,7 @@ function loadDivisionComparisonGrid(divisions) {
             <div class="col-md-4 mb-3">
                 <div class="card">
                     <div class="card-header py-2">
-                        <h6 class="mb-0">${div.name}</h6>
+                        <h6 class="mb-0">${cwmEscape(div.name)}</h6>
                         <small class="text-muted">Balance: ${formatISK(div.balance, true)}</small>
                     </div>
                     <div class="card-body p-2">
@@ -4089,7 +4091,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
                     var rows = '<tr>' +
                         '<td>' + (idx + 1) + '</td>' +
-                        '<td>' + expandBtn + (c.character_name || ('Character ' + c.character_id)) + altsLabel + '</td>' +
+                        '<td>' + expandBtn + cwmEscape(c.character_name || ('Character ' + c.character_id)) + altsLabel + '</td>' +
                         cwmContribBucketCells(c, mm, hasAlliance, true) +
                         '</tr>';
 
@@ -4098,7 +4100,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             var mainTag = alt.is_main ? ' <small class="text-muted">(main)</small>' : '';
                             rows += '<tr class="cwm-contrib-alt-row" data-parent="' + c.character_id + '" style="display:none; background: rgba(255,255,255,0.02);">' +
                                 '<td></td>' +
-                                '<td style="padding-left: 36px; color:#a5b4fc;">&#8627; ' + (alt.character_name || ('Character ' + alt.character_id)) + mainTag + '</td>' +
+                                '<td style="padding-left: 36px; color:#a5b4fc;">&#8627; ' + cwmEscape(alt.character_name || ('Character ' + alt.character_id)) + mainTag + '</td>' +
                                 cwmContribBucketCells(alt, mm, hasAlliance, false) +
                                 '</tr>';
                         });
@@ -4399,7 +4401,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">' + (data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     return;
                 }
                 if (noCfg) noCfg.style.display = data.has_match_rules ? 'none' : '';
@@ -4611,7 +4613,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">' + (data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     cwmDestroyPaChart();
                     if (totalEl) totalEl.textContent = '—';
                     if (priorEl) priorEl.textContent = '—';
@@ -5082,7 +5084,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">' + (data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     cwmDestroyEaChart();
                     if (totalEl) totalEl.textContent = '—';
                     if (priorEl) priorEl.textContent = '—';
@@ -5357,12 +5359,6 @@ document.addEventListener('DOMContentLoaded', function() {
         return n.toFixed(2) + ' ISK';
     }
 
-    function cwmEscape(str) {
-        return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
-
     function cwmFmtSec(sec) {
         if (sec === null || sec === undefined) return '—';
         return (+sec).toFixed(1);
@@ -5422,7 +5418,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">' + (data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     if (totalEl) totalEl.textContent = '—';
                     if (importEl) importEl.textContent = '—';
                     if (exportEl) exportEl.textContent = '—';

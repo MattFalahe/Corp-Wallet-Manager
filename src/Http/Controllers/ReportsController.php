@@ -29,17 +29,17 @@ class ReportsController extends Controller
      */
     public function generate(Request $request)
     {
+        $validated = $request->validate([
+            'report_type' => 'required|in:executive,financial,division,custom,annual,quarterly,daily,weekly,monthly',
+            'date_from' => 'required|date',
+            'date_to' => 'required|date|after_or_equal:date_from',
+            'sections' => 'array',
+            'send_to_discord' => 'boolean'
+        ]);
+
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $validated = $request->validate([
-                'report_type' => 'required|in:executive,financial,division,custom,annual,quarterly,daily,weekly,monthly',
-                'date_from' => 'required|date',
-                'date_to' => 'required|date|after_or_equal:date_from',
-                'sections' => 'array',
-                'send_to_discord' => 'boolean'
-            ]);
-
-            $corporationId = $this->getCorporationId($request);
-
             if (!$corporationId) {
                 return response()->json([
                     'success' => false,
