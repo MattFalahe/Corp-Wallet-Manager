@@ -209,6 +209,7 @@ class SettingsController extends Controller
                 'alliance_tax_description_keywords' => 'nullable|string|max:1000',
                 'member_leaderboard_mode' => 'nullable|in:isk_visible,percentage,rank_only',
                 'member_leaderboard_size' => 'nullable|in:5,10,20',
+                'member_data_delay' => 'nullable|in:0,24,48,168',
             ]);
     
             // Convert refresh_minutes to milliseconds

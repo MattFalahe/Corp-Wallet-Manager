@@ -582,7 +582,7 @@
                                         1 week delayed
                                     </option>
                                 </select>
-                                <small class="text-muted">Delay data shown to members for operational security</small>
+                                <small class="text-muted">How far behind members see the Corp Wallet tab's figures. Directors see them live, and members' own figures on the other tabs stay up to date.</small>
                             </div>
 
                             <div class="alert alert-info mt-3">

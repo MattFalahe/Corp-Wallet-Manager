@@ -68,6 +68,13 @@
         <div class="tab-pane fade show active" id="mv-corp-wallet"
              role="tabpanel" aria-labelledby="mv-corp-wallet-tab">
 
+        @if(!empty($settings['member_delay_label']))
+        <div class="alert alert-secondary mb-3">
+            <i class="fas fa-clock"></i>
+            The figures on this tab run {{ $settings['member_delay_label'] }} behind. Your own figures on the other tabs are up to date.
+        </div>
+        @endif
+
         <!-- Health Status Cards Row -->
         <div class="row" id="health-section">
             <div class="col-md-3 col-sm-6">

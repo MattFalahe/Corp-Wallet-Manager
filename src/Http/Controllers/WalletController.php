@@ -104,8 +104,12 @@ class WalletController extends Controller
     public function member()
     {
         try {
+            $delayHours = $this->memberAsOf() !== null ? Settings::getIntegerSetting('member_data_delay', 0) : 0;
+
             // Get all member view settings
             $settings = [
+                // Set only for a viewer whose Corp Wallet figures Data Delay holds back.
+                'member_delay_label' => $delayHours === 168 ? 'a week' : ($delayHours > 0 ? $delayHours . ' hours' : null),
                 'member_show_health' => Settings::getBooleanSetting('member_show_health', true),
                 'member_show_trends' => Settings::getBooleanSetting('member_show_trends', true),
                 'member_show_activity' => Settings::getBooleanSetting('member_show_activity', true),
@@ -137,6 +141,7 @@ class WalletController extends Controller
 
             // Fallback with default settings if there's an error
             $settings = [
+                'member_delay_label' => null,
                 'member_show_health' => true,
                 'member_show_trends' => true,
                 'member_show_activity' => true,
@@ -159,29 +164,129 @@ class WalletController extends Controller
     }
 
     /**
+     * Whether this viewer gets the corp's figures as directors do, live and
+     * in ISK. Members hold corpwalletmanager.view, so the director page's
+     * endpoints answer them too, and holding figures back in the member page
+     * alone leaves them in every response.
+     */
+    private function viewerSeesDirectorFigures(): bool
+    {
+        $user = auth()->user();
+        return $this->userIsAdmin() || ($user !== null && $user->can('corpwalletmanager.director_view'));
+    }
+
+    /**
      * Whether the corp's ISK figures are kept from this viewer: Show Actual
-     * ISK Values is off and they cannot open the director view, which shows
-     * the figures anyway. Members hold corpwalletmanager.view, so the
-     * director page's endpoints answer them too, and hiding the figures in
-     * the member page alone leaves them in every response.
+     * ISK Values is off and they cannot open the director view.
      */
     private function hidesCorpIskFromViewer(): bool
     {
-        if (Settings::getBooleanSetting('member_show_balance', true)) {
-            return false;
-        }
-
-        $user = auth()->user();
-        if ($this->userIsAdmin() || ($user !== null && $user->can('corpwalletmanager.director_view'))) {
-            return false;
-        }
-
-        return true;
+        return ! Settings::getBooleanSetting('member_show_balance', true)
+            && ! $this->viewerSeesDirectorFigures();
     }
 
-    private function corpIskHiddenResponse()
+    /** memberAsOf(), once worked out: [moment or null]. */
+    private ?array $memberAsOf = null;
+
+    /**
+     * The moment Data Delay stops this viewer's corp figures at, or null when
+     * they see them live. Worked out once per request so every figure in a
+     * response stops at the same moment; a copy, since Carbon is mutable.
+     */
+    private function memberAsOf(): ?Carbon
     {
-        return response()->json(['error' => 'Corporation ISK figures are hidden from members.'], 403);
+        if ($this->memberAsOf === null) {
+            $hours = Settings::getIntegerSetting('member_data_delay', 0);
+            $this->memberAsOf = [
+                $hours > 0 && ! $this->viewerSeesDirectorFigures() ? Carbon::now()->subHours($hours) : null,
+            ];
+        }
+
+        return $this->memberAsOf[0] !== null ? $this->memberAsOf[0]->copy() : null;
+    }
+
+    /**
+     * Refuses the director page's live figures to a viewer who may not have
+     * them, with amounts hidden or Data Delay holding their figures back.
+     * The member page never calls these.
+     */
+    private function refuseLiveFigures()
+    {
+        if ($this->hidesCorpIskFromViewer()) {
+            return response()->json(['error' => 'Corporation ISK figures are hidden from members.'], 403);
+        }
+        if ($this->memberAsOf() !== null) {
+            return response()->json(['error' => 'Corporation figures reach members with a delay.'], 403);
+        }
+
+        return null;
+    }
+
+    /** Leaves journal rows dated after $asOf out of $query, when there is one. */
+    private function boundToAsOf($query, ?Carbon $asOf)
+    {
+        if ($asOf !== null) {
+            $query->where('date', '<=', $asOf);
+        }
+
+        return $query;
+    }
+
+    /**
+     * The corp's net flow in $asOf's month up to $asOf, which is what the
+     * stored monthly figure read then. Counted the way that figure is.
+     */
+    private function monthNetUntil($corporationId, Carbon $asOf): float
+    {
+        $query = DB::table('corporation_wallet_journals')
+            ->where('date', '>=', $asOf->copy()->startOfMonth())
+            ->where('date', '<=', $asOf);
+
+        if ($corporationId) {
+            $query->where('corporation_id', $corporationId);
+            $query = JournalFilters::excludeInternalTransfers($query, (int) $corporationId);
+        } else {
+            $query = JournalFilters::excludeInternalTransfers($query);
+        }
+
+        return (float) ($query->sum('amount') ?? 0);
+    }
+
+    /**
+     * The corp's wallet balance at $asOf, summed across divisions: the balance
+     * SeAT recorded on each division's last journal row by then. SeAT updates
+     * wallet balances more often than the journal, so working back from
+     * today's balance would show a movement before its journal row arrives.
+     */
+    private function walletBalanceAt($corporationId, Carbon $asOf): float
+    {
+        $wallets = DB::table('corporation_wallet_balances');
+        if ($corporationId) {
+            $wallets->where('corporation_id', $corporationId);
+        }
+
+        $total = 0.0;
+        foreach ($wallets->get() as $wallet) {
+            $journal = DB::table('corporation_wallet_journals')
+                ->where('corporation_id', $wallet->corporation_id)
+                ->where('division', $wallet->division)
+                ->whereNotNull('balance');
+
+            $last = (clone $journal)->where('date', '<=', $asOf)
+                ->orderBy('date', 'desc')->orderBy('id', 'desc')->first();
+            if ($last) {
+                $total += (float) $last->balance;
+                continue;
+            }
+
+            // Nothing recorded by then: the balance before the first row after,
+            // or today's for a division with no journal at all.
+            $next = (clone $journal)->where('date', '>', $asOf)
+                ->orderBy('date')->orderBy('id')->first();
+            $total += $next ? (float) $next->balance - (float) $next->amount : (float) $wallet->balance;
+        }
+
+        return $total;
     }
 
     // ========== API METHODS ==========
@@ -191,8 +296,8 @@ class WalletController extends Controller
      */
     public function latest(Request $request)
     {
-        if ($this->hidesCorpIskFromViewer()) {
-            return $this->corpIskHiddenResponse();
+        if ($refused = $this->refuseLiveFigures()) {
+            return $refused;
         }
 
         try {
@@ -252,12 +357,19 @@ class WalletController extends Controller
             $corporationId = $this->getCorporationId($request);
 
             $monthsToShow = min(max((int)$request->get('months', 6), 1), 24); // Between 1 and 24 months
-            
-            $startDate = Carbon::today()->subMonthsNoOverflow($monthsToShow)->startOfMonth();
+            $asOf = $this->memberAsOf();
+
+            $startDate = ($asOf ?? Carbon::today())->copy()->subMonthsNoOverflow($monthsToShow)->startOfMonth();
 
             $query = MonthlyBalance::where('month', '>=', $startDate->format('Y-m'))
                 ->orderBy('month');
-                
+
+            // Under Data Delay the month $asOf falls in is counted up to it
+            // below, and later months are not shown yet.
+            if ($asOf !== null) {
+                $query->where('month', '<', $asOf->format('Y-m'));
+            }
+
             if ($corporationId) {
                 $query->where('corporation_id', $corporationId);
             }
@@ -267,6 +379,10 @@ class WalletController extends Controller
                 ->map(function ($rows) {
                     return $rows->sum('balance');
                 });
+
+            if ($asOf !== null) {
+                $balances->put($asOf->format('Y-m'), $this->monthNetUntil($corporationId, $asOf));
+            }
 
             $labels = $balances->keys()->map(function ($month) {
                 try {
@@ -319,8 +435,8 @@ class WalletController extends Controller
      */
     public function predictions(Request $request)
     {
-        if ($this->hidesCorpIskFromViewer()) {
-            return $this->corpIskHiddenResponse();
+        if ($refused = $this->refuseLiveFigures()) {
+            return $refused;
         }
 
         try {
@@ -487,16 +603,22 @@ class WalletController extends Controller
     {
         try {
             $corporationId = $this->getCorporationId($request);
+            $asOf = $this->memberAsOf();
+            $now = $asOf ?? Carbon::now();
 
-            $currentMonth = Carbon::now()->format('Y-m');
-            $lastMonth = Carbon::now()->subMonthNoOverflow()->format('Y-m');
+            $currentMonth = $now->format('Y-m');
+            $lastMonth = $now->copy()->subMonthNoOverflow()->format('Y-m');
 
-            // Current month balance
-            $currentQuery = MonthlyBalance::where('month', $currentMonth);
-            if ($corporationId) {
-                $currentQuery->where('corporation_id', $corporationId);
+            // Current month balance, up to $asOf under Data Delay
+            if ($asOf !== null) {
+                $currentBalance = $this->monthNetUntil($corporationId, $asOf);
+            } else {
+                $currentQuery = MonthlyBalance::where('month', $currentMonth);
+                if ($corporationId) {
+                    $currentQuery->where('corporation_id', $corporationId);
+                }
+                $currentBalance = (float)($currentQuery->sum('balance') ?? 0);
             }
-            $currentBalance = (float)($currentQuery->sum('balance') ?? 0);
 
             // Last month balance
             $lastQuery = MonthlyBalance::where('month', $lastMonth);
@@ -510,12 +632,17 @@ class WalletController extends Controller
             $changePercent = $lastBalance != 0 ? ($change / $lastBalance) * 100 : 0;
 
             // Next month prediction
-            $nextMonth = Carbon::now()->addMonthNoOverflow()->startOfMonth();
+            $nextMonth = $now->copy()->addMonthNoOverflow()->startOfMonth();
             $predictionQuery = Prediction::whereDate('date', $nextMonth);
             if ($corporationId) {
                 $predictionQuery->where('corporation_id', $corporationId);
             }
             $nextMonthPrediction = (float)($predictionQuery->sum('predicted_balance') ?? 0);
+
+            // A forecast is made from today's figures, so it waits out the delay.
+            if ($asOf !== null) {
+                $nextMonthPrediction = null;
+            }
 
             // The member page reads only change.percent when amounts are hidden.
             if ($this->hidesCorpIskFromViewer()) {
@@ -617,8 +744,8 @@ class WalletController extends Controller
      */
     public function today(Request $request)
     {
-        if ($this->hidesCorpIskFromViewer()) {
-            return $this->corpIskHiddenResponse();
+        if ($refused = $this->refuseLiveFigures()) {
+            return $refused;
         }
 
         try {
@@ -1017,18 +1144,24 @@ class WalletController extends Controller
     {
         try {
             $corporationId = $this->getCorporationId($request);
-            
+            $asOf = $this->memberAsOf();
+            $now = $asOf ?? Carbon::now();
+
             // Get basic health metrics without sensitive details
-            $currentMonth = Carbon::now()->format('Y-m');
-            $lastMonth = Carbon::now()->subMonthNoOverflow()->format('Y-m');
-            
-            // Current month balance trend
-            $currentQuery = MonthlyBalance::where('month', $currentMonth);
-            if ($corporationId) {
-                $currentQuery->where('corporation_id', $corporationId);
+            $currentMonth = $now->format('Y-m');
+            $lastMonth = $now->copy()->subMonthNoOverflow()->format('Y-m');
+
+            // Current month balance trend, up to $asOf under Data Delay
+            if ($asOf !== null) {
+                $currentBalance = $this->monthNetUntil($corporationId, $asOf);
+            } else {
+                $currentQuery = MonthlyBalance::where('month', $currentMonth);
+                if ($corporationId) {
+                    $currentQuery->where('corporation_id', $corporationId);
+                }
+                $currentBalance = (float)($currentQuery->sum('balance') ?? 0);
             }
-            $currentBalance = (float)($currentQuery->sum('balance') ?? 0);
-            
+
             // Last month balance
             $lastQuery = MonthlyBalance::where('month', $lastMonth);
             if ($corporationId) {
@@ -1052,8 +1185,9 @@ class WalletController extends Controller
             
             // Check transaction activity
             $transactionCount = DB::table('corporation_wallet_journals')
-                ->whereMonth('date', Carbon::now()->month)
-                ->whereYear('date', Carbon::now()->year);
+                ->whereMonth('date', $now->month)
+                ->whereYear('date', $now->year);
+            $this->boundToAsOf($transactionCount, $asOf);
 
             if ($corporationId) {
                 $transactionCount->where('corporation_id', $corporationId);
@@ -1097,22 +1231,28 @@ class WalletController extends Controller
             $savingsTarget = (float)Settings::getSetting('goal_savings_target', 1000000000);
             $activityTarget = (int)Settings::getSetting('goal_activity_target', 1000);
             $growthTarget = (float)Settings::getSetting('goal_growth_target', 10);
-            
-            // Get current balance
-            $currentBalance = DB::table('corporation_wallet_balances');
-            if ($corporationId) {
-                $currentBalance->where('corporation_id', $corporationId);
+            $asOf = $this->memberAsOf();
+
+            // Get current balance, or the balance at $asOf under Data Delay
+            if ($asOf !== null) {
+                $balance = $this->walletBalanceAt($corporationId, $asOf);
+            } else {
+                $currentBalance = DB::table('corporation_wallet_balances');
+                if ($corporationId) {
+                    $currentBalance->where('corporation_id', $corporationId);
+                }
+                $balance = (float)($currentBalance->sum('balance') ?? 0);
             }
-            $balance = (float)($currentBalance->sum('balance') ?? 0);
-            
+
             // Calculate savings percentage
             $savingsPercentage = $savingsTarget > 0 ? min(100, ($balance / $savingsTarget) * 100) : 0;
-            
+
             // Get current month activity
-            $currentMonth = Carbon::now();
+            $currentMonth = $asOf ?? Carbon::now();
             $transactionCount = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $currentMonth->month)
                 ->whereYear('date', $currentMonth->year);
+            $this->boundToAsOf($transactionCount, $asOf);
 
             if ($corporationId) {
                 $transactionCount->where('corporation_id', $corporationId);
@@ -1126,7 +1266,7 @@ class WalletController extends Controller
             $activityPercentage = $activityTarget > 0 ? min(100, ($transactions / $activityTarget) * 100) : 0;
             
             // Calculate growth
-            $lastMonth = Carbon::now()->subMonthNoOverflow();
+            $lastMonth = $currentMonth->copy()->subMonthNoOverflow();
             $lastMonthBalance = MonthlyBalance::where('month', $lastMonth->format('Y-m'));
             if ($corporationId) {
                 $lastMonthBalance->where('corporation_id', $corporationId);
@@ -1141,9 +1281,9 @@ class WalletController extends Controller
             $growthPercentage = $growthTarget > 0 ? min(100, max(0, ($growthRate / $growthTarget) * 100)) : 0;
             
             // Calculate stretch goals
-            $daysPositive = $this->calculateDaysPositive($corporationId);
+            $daysPositive = $this->calculateDaysPositive($corporationId, $asOf);
             $daysNegative = 30 - $daysPositive;
-            $allDivisionsProfit = $this->checkAllDivisionsProfit($corporationId);
+            $allDivisionsProfit = $this->checkAllDivisionsProfit($corporationId, $asOf);
             
             // Check if zero days below threshold (simplified: positive balance maintained)
             $zeroNegativeDays = $daysNegative == 0;
@@ -1195,72 +1335,82 @@ class WalletController extends Controller
             
             $milestones = [];
             $events = [];
-            
+
+            // Milestones stop at $asOf under Data Delay; the calendar events
+            // further down carry no wallet figures and stay on today.
+            $asOf = $this->memberAsOf();
+            $now = $asOf ?? Carbon::now();
+
             // Calculate days with positive balance
-            $daysPositive = $this->calculateDaysPositive($corporationId);
-            
+            $daysPositive = $this->calculateDaysPositive($corporationId, $asOf);
+
             // Add milestone based on positive days
             if ($daysPositive >= 30) {
                 $milestones[] = [
                     'icon' => 'fa-check-circle text-success',
                     'text' => "Maintained positive balance for {$daysPositive} days",
-                    'achieved_at' => Carbon::now()->subDays(30)->format('Y-m-d'),
+                    'achieved_at' => $now->copy()->subDays(30)->format('Y-m-d'),
                 ];
             } elseif ($daysPositive >= 15) {
                 $milestones[] = [
                     'icon' => 'fa-check-circle text-info',
                     'text' => "Positive balance streak: {$daysPositive} days",
-                    'achieved_at' => Carbon::now()->subDays(15)->format('Y-m-d'),
+                    'achieved_at' => $now->copy()->subDays(15)->format('Y-m-d'),
                 ];
             } elseif ($daysPositive >= 7) {
                 $milestones[] = [
                     'icon' => 'fa-check-circle text-warning',
                     'text' => "Building momentum: {$daysPositive} days positive",
-                    'achieved_at' => Carbon::now()->subDays(7)->format('Y-m-d'),
+                    'achieved_at' => $now->copy()->subDays(7)->format('Y-m-d'),
                 ];
             }
-            
+
             // Check balance milestones. Each one names an ISK band the balance
             // is in, so none is shown while amounts are hidden.
             $balance = 0.0;
             if (! $this->hidesCorpIskFromViewer()) {
-                $currentBalance = DB::table('corporation_wallet_balances');
-                if ($corporationId) {
-                    $currentBalance->where('corporation_id', $corporationId);
+                if ($asOf !== null) {
+                    $balance = $this->walletBalanceAt($corporationId, $asOf);
+                } else {
+                    $currentBalance = DB::table('corporation_wallet_balances');
+                    if ($corporationId) {
+                        $currentBalance->where('corporation_id', $corporationId);
+                    }
+                    $balance = (float)($currentBalance->sum('balance') ?? 0);
                 }
-                $balance = (float)($currentBalance->sum('balance') ?? 0);
             }
 
             if ($balance >= 100000000000) { // 100B
                 $milestones[] = [
                     'icon' => 'fa-trophy text-warning',
                     'text' => 'Reached 100B ISK milestone!',
-                    'achieved_at' => Carbon::now()->format('Y-m-d'),
+                    'achieved_at' => $now->format('Y-m-d'),
                 ];
             } elseif ($balance >= 10000000000) { // 10B
                 $milestones[] = [
                     'icon' => 'fa-trophy text-warning',
                     'text' => 'Reached 10B ISK milestone',
-                    'achieved_at' => Carbon::now()->format('Y-m-d'),
+                    'achieved_at' => $now->format('Y-m-d'),
                 ];
             } elseif ($balance >= 1000000000) { // 1B
                 $milestones[] = [
                     'icon' => 'fa-trophy text-info',
                     'text' => 'Reached 1B ISK milestone',
-                    'achieved_at' => Carbon::now()->format('Y-m-d'),
+                    'achieved_at' => $now->format('Y-m-d'),
                 ];
             } elseif ($balance >= 500000000) { // 500M
                 $milestones[] = [
                     'icon' => 'fa-trophy text-primary',
                     'text' => 'Reached 500M ISK milestone',
-                    'achieved_at' => Carbon::now()->format('Y-m-d'),
+                    'achieved_at' => $now->format('Y-m-d'),
                 ];
             }
-            
+
             // Check monthly activity milestones
             $monthlyTransactions = DB::table('corporation_wallet_journals')
-                ->whereMonth('date', Carbon::now()->month)
-                ->whereYear('date', Carbon::now()->year);
+                ->whereMonth('date', $now->month)
+                ->whereYear('date', $now->year);
+            $this->boundToAsOf($monthlyTransactions, $asOf);
 
             if ($corporationId) {
                 $monthlyTransactions->where('corporation_id', $corporationId);
@@ -1274,29 +1424,30 @@ class WalletController extends Controller
                 $milestones[] = [
                     'icon' => 'fa-chart-line text-success',
                     'text' => 'Exceptional activity: Over 5000 transactions this month!',
-                    'achieved_at' => Carbon::now()->format('Y-m-d'),
+                    'achieved_at' => $now->format('Y-m-d'),
                 ];
             } elseif ($transactionCount >= 1000) {
                 $milestones[] = [
                     'icon' => 'fa-chart-line text-success',
                     'text' => 'High activity: Over 1000 transactions this month',
-                    'achieved_at' => Carbon::now()->format('Y-m-d'),
+                    'achieved_at' => $now->format('Y-m-d'),
                 ];
             } elseif ($transactionCount >= 500) {
                 $milestones[] = [
                     'icon' => 'fa-chart-line text-info',
                     'text' => 'Good activity: Over 500 transactions this month',
-                    'achieved_at' => Carbon::now()->format('Y-m-d'),
+                    'achieved_at' => $now->format('Y-m-d'),
                 ];
             }
-            
+
             // Check for best performance this quarter
-            $quarterStart = Carbon::now()->firstOfQuarter();
+            $quarterStart = $now->copy()->firstOfQuarter();
             $bestWeekQuery = DB::table('corporation_wallet_journals')
                 ->where('date', '>=', $quarterStart)
                 ->selectRaw('YEARWEEK(date) as week, SUM(amount) as weekly_total')
                 ->groupBy('week')
                 ->orderBy('weekly_total', 'desc');
+            $this->boundToAsOf($bestWeekQuery, $asOf);
 
             if ($corporationId) {
                 $bestWeekQuery->where('corporation_id', $corporationId);
@@ -1306,13 +1457,13 @@ class WalletController extends Controller
             }
 
             $bestWeek = $bestWeekQuery->first();
-            $currentWeek = Carbon::now()->format('YW');
-            
+            $currentWeek = $now->format('YW');
+
             if ($bestWeek && $bestWeek->week == $currentWeek) {
                 $milestones[] = [
                     'icon' => 'fa-star text-warning',
-                    'text' => 'Best weekly performance in Q' . Carbon::now()->quarter,
-                    'achieved_at' => Carbon::now()->format('Y-m-d'),
+                    'text' => 'Best weekly performance in Q' . $now->quarter,
+                    'achieved_at' => $now->format('Y-m-d'),
                 ];
             }
             
@@ -1394,12 +1545,14 @@ class WalletController extends Controller
     {
         try {
             $corporationId = $this->getCorporationId($request);
-            
+            $asOf = $this->memberAsOf();
+
             // Current month transactions
-            $currentMonth = Carbon::now();
+            $currentMonth = $asOf ?? Carbon::now();
             $transactionQuery = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $currentMonth->month)
                 ->whereYear('date', $currentMonth->year);
+            $this->boundToAsOf($transactionQuery, $asOf);
 
             if ($corporationId) {
                 $transactionQuery->where('corporation_id', $corporationId);
@@ -1411,10 +1564,11 @@ class WalletController extends Controller
             $currentTransactions = $transactionQuery->count();
 
             // Last month transactions for comparison
-            $lastMonth = Carbon::now()->subMonthNoOverflow();
+            $lastMonth = $currentMonth->copy()->subMonthNoOverflow();
             $lastMonthQuery = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $lastMonth->month)
                 ->whereYear('date', $lastMonth->year);
+            $this->boundToAsOf($lastMonthQuery, $asOf);
 
             if ($corporationId) {
                 $lastMonthQuery->where('corporation_id', $corporationId);
@@ -1466,21 +1620,22 @@ class WalletController extends Controller
     {
         try {
             $corporationId = $this->getCorporationId($request);
-            
+            $asOf = $this->memberAsOf();
+
             // Calculate stability (based on daily variance)
-            $stabilityScore = $this->calculateStabilityScore($corporationId);
-            
+            $stabilityScore = $this->calculateStabilityScore($corporationId, $asOf);
+
             // Calculate growth score
-            $growthScore = $this->calculateGrowthScore($corporationId);
-            
+            $growthScore = $this->calculateGrowthScore($corporationId, $asOf);
+
             // Calculate activity score
-            $activityScore = $this->calculateActivityScore($corporationId);
-            
+            $activityScore = $this->calculateActivityScore($corporationId, $asOf);
+
             // Calculate efficiency score
-            $efficiencyScore = $this->calculateEfficiencyScore($corporationId);
-            
+            $efficiencyScore = $this->calculateEfficiencyScore($corporationId, $asOf);
+
             // Calculate compliance score (based on positive days)
-            $complianceScore = $this->calculateComplianceScore($corporationId);
+            $complianceScore = $this->calculateComplianceScore($corporationId, $asOf);
             
             return response()->json([
                 'metrics' => [
@@ -1516,9 +1671,10 @@ class WalletController extends Controller
         try {
             $corporationId = $this->getCorporationId($request);
             $weeks = 4; // Last 4 weeks
-            
-            $startDate = Carbon::now()->subWeeks($weeks)->startOfWeek();
-            
+            $asOf = $this->memberAsOf();
+
+            $startDate = ($asOf ?? Carbon::now())->copy()->subWeeks($weeks)->startOfWeek();
+
             $query = DB::table('corporation_wallet_journals')
                 ->where('date', '>=', $startDate)
                 ->selectRaw('
@@ -1528,6 +1684,7 @@ class WalletController extends Controller
                 ')
                 ->groupBy('day_of_week')
                 ->orderBy('day_of_week');
+            $this->boundToAsOf($query, $asOf);
 
             if ($corporationId) {
                 $query->where('corporation_id', $corporationId);
@@ -1625,12 +1782,14 @@ class WalletController extends Controller
             
             // Get balance change
             $summaryData = $this->summary($request)->getData();
-            
+            $asOf = $this->memberAsOf();
+
             // Get current month transactions
-            $currentMonth = Carbon::now();
+            $currentMonth = $asOf ?? Carbon::now();
             $transactionQuery = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $currentMonth->month)
                 ->whereYear('date', $currentMonth->year);
+            $this->boundToAsOf($transactionQuery, $asOf);
 
             if ($corporationId) {
                 $transactionQuery->where('corporation_id', $corporationId);
@@ -1642,10 +1801,11 @@ class WalletController extends Controller
             $currentTransactions = $transactionQuery->count();
 
             // Last month transactions
-            $lastMonth = Carbon::now()->subMonthNoOverflow();
+            $lastMonth = $currentMonth->copy()->subMonthNoOverflow();
             $lastMonthQuery = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $lastMonth->month)
                 ->whereYear('date', $lastMonth->year);
+            $this->boundToAsOf($lastMonthQuery, $asOf);
 
             if ($corporationId) {
                 $lastMonthQuery->where('corporation_id', $corporationId);
@@ -1662,10 +1822,10 @@ class WalletController extends Controller
                 : 0;
             
             // Calculate days positive
-            $daysPositive = $this->calculateDaysPositive($corporationId);
-            
+            $daysPositive = $this->calculateDaysPositive($corporationId, $asOf);
+
             // Calculate stability index (inverse of volatility)
-            $volatility = $this->calculateVolatility($corporationId);
+            $volatility = $this->calculateVolatility($corporationId, $asOf);
             $stabilityIndex = max(0, 100 - $volatility);
             
             return response()->json([
@@ -1692,14 +1852,17 @@ class WalletController extends Controller
     
     // === HELPER METHODS FOR CALCULATIONS ===
     
-    private function calculateStabilityScore($corporationId)
+    // Each takes the moment from memberAsOf(): null reads up to now.
+
+    private function calculateStabilityScore($corporationId, ?Carbon $asOf = null)
     {
-        $thirtyDaysAgo = Carbon::now()->subDays(30);
-        
+        $thirtyDaysAgo = ($asOf ?? Carbon::now())->copy()->subDays(30);
+
         $query = DB::table('corporation_wallet_journals')
             ->where('date', '>=', $thirtyDaysAgo)
             ->selectRaw('DATE(date) as day, SUM(amount) as daily_change')
             ->groupBy('day');
+        $this->boundToAsOf($query, $asOf);
 
         if ($corporationId) {
             $query->where('corporation_id', $corporationId);
@@ -1735,20 +1898,23 @@ class WalletController extends Controller
         return $stabilityScore;
     }
     
-    private function calculateGrowthScore($corporationId)
+    private function calculateGrowthScore($corporationId, ?Carbon $asOf = null)
     {
-        $currentMonth = Carbon::now()->format('Y-m');
-        $lastMonth = Carbon::now()->subMonthNoOverflow()->format('Y-m');
-        
+        $now = $asOf ?? Carbon::now();
+        $currentMonth = $now->format('Y-m');
+        $lastMonth = $now->copy()->subMonthNoOverflow()->format('Y-m');
+
         $currentQuery = MonthlyBalance::where('month', $currentMonth);
         $lastQuery = MonthlyBalance::where('month', $lastMonth);
-        
+
         if ($corporationId) {
             $currentQuery->where('corporation_id', $corporationId);
             $lastQuery->where('corporation_id', $corporationId);
         }
-        
-        $currentBalance = (float)($currentQuery->sum('balance') ?? 0);
+
+        $currentBalance = $asOf !== null
+            ? $this->monthNetUntil($corporationId, $asOf)
+            : (float)($currentQuery->sum('balance') ?? 0);
         $lastBalance = (float)($lastQuery->sum('balance') ?? 0);
         
         if ($lastBalance <= 0) {
@@ -1764,13 +1930,14 @@ class WalletController extends Controller
         return $growthScore;
     }
     
-    private function calculateActivityScore($corporationId)
+    private function calculateActivityScore($corporationId, ?Carbon $asOf = null)
     {
-        $currentMonth = Carbon::now();
-        
+        $currentMonth = $asOf ?? Carbon::now();
+
         $query = DB::table('corporation_wallet_journals')
             ->whereMonth('date', $currentMonth->month)
             ->whereYear('date', $currentMonth->year);
+        $this->boundToAsOf($query, $asOf);
 
         if ($corporationId) {
             $query->where('corporation_id', $corporationId);
@@ -1788,16 +1955,17 @@ class WalletController extends Controller
         return $activityScore;
     }
     
-    private function calculateEfficiencyScore($corporationId)
+    private function calculateEfficiencyScore($corporationId, ?Carbon $asOf = null)
     {
-        $thirtyDaysAgo = Carbon::now()->subDays(30);
-        
+        $thirtyDaysAgo = ($asOf ?? Carbon::now())->copy()->subDays(30);
+
         $query = DB::table('corporation_wallet_journals')
             ->where('date', '>=', $thirtyDaysAgo)
             ->selectRaw('
                 SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) as income,
                 SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END) as expenses
             ');
+        $this->boundToAsOf($query, $asOf);
 
         if ($corporationId) {
             $query->where('corporation_id', $corporationId);
@@ -1820,9 +1988,9 @@ class WalletController extends Controller
         return $efficiencyScore;
     }
     
-    private function calculateComplianceScore($corporationId)
+    private function calculateComplianceScore($corporationId, ?Carbon $asOf = null)
     {
-        $daysPositive = $this->calculateDaysPositive($corporationId);
+        $daysPositive = $this->calculateDaysPositive($corporationId, $asOf);
         
         // 30 days positive = 100 score
         $complianceScore = min(100, ($daysPositive / 30) * 100);
@@ -1830,14 +1998,15 @@ class WalletController extends Controller
         return $complianceScore;
     }
     
-    private function calculateVolatility($corporationId)
+    private function calculateVolatility($corporationId, ?Carbon $asOf = null)
     {
-        $thirtyDaysAgo = Carbon::now()->subDays(30);
-        
+        $thirtyDaysAgo = ($asOf ?? Carbon::now())->copy()->subDays(30);
+
         $query = DB::table('corporation_wallet_journals')
             ->where('date', '>=', $thirtyDaysAgo)
             ->selectRaw('DATE(date) as day, SUM(amount) as daily_change')
             ->groupBy('day');
+        $this->boundToAsOf($query, $asOf);
 
         if ($corporationId) {
             $query->where('corporation_id', $corporationId);
@@ -3310,14 +3479,15 @@ class WalletController extends Controller
     /**
      * Calculate days with positive balance
      */
-    private function calculateDaysPositive($corporationId)
+    private function calculateDaysPositive($corporationId, ?Carbon $asOf = null)
     {
-        $thirtyDaysAgo = Carbon::now()->subDays(30);
-        
+        $thirtyDaysAgo = ($asOf ?? Carbon::now())->copy()->subDays(30);
+
         $query = DB::table('corporation_wallet_journals')
             ->selectRaw('DATE(date) as day, SUM(amount) as daily_change')
             ->where('date', '>=', $thirtyDaysAgo)
             ->groupBy('day');
+        $this->boundToAsOf($query, $asOf);
 
         if ($corporationId) {
             $query->where('corporation_id', $corporationId);
@@ -3337,18 +3507,30 @@ class WalletController extends Controller
     /**
      * Check if all divisions are profitable
      */
-    private function checkAllDivisionsProfit($corporationId)
+    private function checkAllDivisionsProfit($corporationId, ?Carbon $asOf = null)
     {
         if (!$corporationId) {
             return false;
         }
-        
-        $currentMonth = Carbon::now()->format('Y-m');
-        
-        $divisions = DivisionBalance::where('corporation_id', $corporationId)
-            ->where('month', $currentMonth)
-            ->get();
-        
+
+        if ($asOf !== null) {
+            // The stored division figures run to today, so the month up to
+            // $asOf is counted from the journal the way they are.
+            $query = DB::table('corporation_wallet_journals')
+                ->where('corporation_id', $corporationId)
+                ->where('date', '>=', $asOf->copy()->startOfMonth())
+                ->where('date', '<=', $asOf)
+                ->selectRaw('division, SUM(amount) as balance')
+                ->groupBy('division');
+            $divisions = JournalFilters::excludeInternalTransfers($query, (int) $corporationId)->get();
+        } else {
+            $currentMonth = Carbon::now()->format('Y-m');
+
+            $divisions = DivisionBalance::where('corporation_id', $corporationId)
+                ->where('month', $currentMonth)
+                ->get();
+        }
+
         if ($divisions->isEmpty()) {
             return false;
         }
