@@ -155,7 +155,13 @@ class WebhookService
     {
         // Single attempt - a test should give immediate feedback rather
         // than block the operator behind retries.
-        $response = $this->postWithRetry($webhook->webhook_url, $this->buildPayload($webhook, [$embed]), 1);
+        try {
+            $response = $this->postWithRetry($webhook->webhook_url, $this->buildPayload($webhook, [$embed]), 1);
+        } catch (\Throwable $e) {
+            // The caller shows the reason on the page. The original is left
+            // off, since its message still holds the token.
+            throw new \RuntimeException($webhook->withoutToken($e->getMessage()));
+        }
 
         if (! $response->successful() && $response->status() !== 204) {
             $webhook->recordFailure('HTTP ' . $response->status());
@@ -188,10 +194,11 @@ class WebhookService
 
             return false;
         } catch (\Throwable $e) {
-            $webhook->recordFailure($e->getMessage());
+            $error = $webhook->withoutToken($e->getMessage());
+            $webhook->recordFailure($error);
             Log::warning('[Corp Wallet Manager] Webhook delivery threw', [
                 'webhook_id' => $webhook->id,
-                'error'      => $e->getMessage(),
+                'error'      => $error,
             ]);
 
             return false;

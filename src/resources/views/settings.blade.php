@@ -1042,7 +1042,7 @@
                                                 <span class="text-danger">{{ $whPct }}%</span>
                                             @endif
                                             @if($wh->last_error)
-                                                <i class="fas fa-info-circle text-warning" title="{{ $wh->last_error }}"></i>
+                                                <i class="fas fa-info-circle text-warning" title="{{ $wh->withoutToken((string) $wh->last_error) }}"></i>
                                             @endif
                                         </td>
                                         <td class="text-right">

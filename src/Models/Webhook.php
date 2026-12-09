@@ -187,6 +187,33 @@ class Webhook extends ExtensibleModel
     }
 
     /**
+     * The URL with its token cut, for pages and logs.
+     */
+    public function maskedUrl(): string
+    {
+        $url = (string) $this->webhook_url;
+
+        return preg_replace('#/([^/]{6})[^/]+$#', '/$1...', $url) ?? $url;
+    }
+
+    /**
+     * $text with the token cut out of this webhook's URL and out of any other
+     * Discord webhook URL in it. A connection error quotes the URL it was
+     * calling, token and all, and the token lets anyone post to the channel.
+     * The HTTP client may print the URL normalised, so the stored form alone
+     * is not enough to match on.
+     */
+    public function withoutToken(string $text): string
+    {
+        $url = (string) $this->webhook_url;
+        if ($url !== '') {
+            $text = str_replace($url, $this->maskedUrl(), $text);
+        }
+
+        return preg_replace('#(/webhooks/\d+/[A-Za-z0-9_-]{6})[A-Za-z0-9_-]+#', '$1...', $text) ?? $text;
+    }
+
+    /**
      * Record a successful delivery in a single round-trip, then mirror the
      * new values onto the in-memory model.
      */
