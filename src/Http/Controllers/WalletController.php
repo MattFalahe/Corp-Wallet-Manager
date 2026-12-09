@@ -158,6 +158,32 @@ class WalletController extends Controller
         }
     }
 
+    /**
+     * Whether the corp's ISK figures are kept from this viewer: Show Actual
+     * ISK Values is off and they cannot open the director view, which shows
+     * the figures anyway. Members hold corpwalletmanager.view, so the
+     * director page's endpoints answer them too, and hiding the figures in
+     * the member page alone leaves them in every response.
+     */
+    private function hidesCorpIskFromViewer(): bool
+    {
+        if (Settings::getBooleanSetting('member_show_balance', true)) {
+            return false;
+        }
+
+        $user = auth()->user();
+        if ($this->userIsAdmin() || ($user !== null && $user->can('corpwalletmanager.director_view'))) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function corpIskHiddenResponse()
+    {
+        return response()->json(['error' => 'Corporation ISK figures are hidden from members.'], 403);
+    }
+
     // ========== API METHODS ==========
 
     /**
@@ -165,6 +191,10 @@ class WalletController extends Controller
      */
     public function latest(Request $request)
     {
+        if ($this->hidesCorpIskFromViewer()) {
+            return $this->corpIskHiddenResponse();
+        }
+
         try {
             $corporationId = $this->getCorporationId($request);
 
@@ -250,6 +280,16 @@ class WalletController extends Controller
                 return (float)$value;
             })->toArray();
 
+            // The same 0-100 scale the member page draws when amounts are hidden.
+            if ($data !== [] && $this->hidesCorpIskFromViewer()) {
+                $min = min($data);
+                $range = max($data) - $min;
+                $data = array_map(
+                    fn ($value) => $range > 0 ? round(($value - $min) / $range * 100, 1) : 50.0,
+                    $data
+                );
+            }
+
             return response()->json([
                 'labels' => $labels,
                 'data'   => $data,
@@ -279,6 +319,10 @@ class WalletController extends Controller
      */
     public function predictions(Request $request)
     {
+        if ($this->hidesCorpIskFromViewer()) {
+            return $this->corpIskHiddenResponse();
+        }
+
         try {
             $corporationId = $this->getCorporationId($request);
             $days = min(max((int)$request->get('days', 30), 1), 90);
@@ -473,6 +517,11 @@ class WalletController extends Controller
             }
             $nextMonthPrediction = (float)($predictionQuery->sum('predicted_balance') ?? 0);
 
+            // The member page reads only change.percent when amounts are hidden.
+            if ($this->hidesCorpIskFromViewer()) {
+                $currentBalance = $lastBalance = $change = $nextMonthPrediction = null;
+            }
+
             return response()->json([
                 'current_month' => [
                     'month' => $currentMonth,
@@ -568,6 +617,10 @@ class WalletController extends Controller
      */
     public function today(Request $request)
     {
+        if ($this->hidesCorpIskFromViewer()) {
+            return $this->corpIskHiddenResponse();
+        }
+
         try {
             $corporationId = $this->getCorporationId($request);
             $today = Carbon::today();
@@ -1094,11 +1147,14 @@ class WalletController extends Controller
             
             // Check if zero days below threshold (simplified: positive balance maintained)
             $zeroNegativeDays = $daysNegative == 0;
-            
+
+            // The target goes too: with the percentage it gives the balance back.
+            $hideIsk = $this->hidesCorpIskFromViewer();
+
             return response()->json([
                 'savings' => [
-                    'current' => $balance,
-                    'target' => $savingsTarget,
+                    'current' => $hideIsk ? null : $balance,
+                    'target' => $hideIsk ? null : $savingsTarget,
                     'percentage' => round($savingsPercentage, 1),
                 ],
                 'activity' => [
@@ -1164,13 +1220,17 @@ class WalletController extends Controller
                 ];
             }
             
-            // Check balance milestones
-            $currentBalance = DB::table('corporation_wallet_balances');
-            if ($corporationId) {
-                $currentBalance->where('corporation_id', $corporationId);
+            // Check balance milestones. Each one names an ISK band the balance
+            // is in, so none is shown while amounts are hidden.
+            $balance = 0.0;
+            if (! $this->hidesCorpIskFromViewer()) {
+                $currentBalance = DB::table('corporation_wallet_balances');
+                if ($corporationId) {
+                    $currentBalance->where('corporation_id', $corporationId);
+                }
+                $balance = (float)($currentBalance->sum('balance') ?? 0);
             }
-            $balance = (float)($currentBalance->sum('balance') ?? 0);
-            
+
             if ($balance >= 100000000000) { // 100B
                 $milestones[] = [
                     'icon' => 'fa-trophy text-warning',
@@ -1481,6 +1541,7 @@ class WalletController extends Controller
             // Map to day names and calculate activity percentage
             $dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
             $maxTransactions = $data->max('transaction_count') ?: 1;
+            $hideIsk = $this->hidesCorpIskFromViewer();
             
             $patterns = [];
             $labels = [];
@@ -1514,7 +1575,7 @@ class WalletController extends Controller
                 $patterns[$orderIndex] = [
                     'day' => $dayName,
                     'transactions' => $dayData ? $dayData->transaction_count : 0,
-                    'volume' => $dayData ? (float)$dayData->volume : 0,
+                    'volume' => $hideIsk ? null : ($dayData ? (float)$dayData->volume : 0),
                     'activity' => round($activityLevel, 1),
                 ];
             }
@@ -1608,7 +1669,7 @@ class WalletController extends Controller
             $stabilityIndex = max(0, 100 - $volatility);
             
             return response()->json([
-                'current_balance' => $summaryData->current_month->balance ?? 0,
+                'current_balance' => $this->hidesCorpIskFromViewer() ? null : ($summaryData->current_month->balance ?? 0),
                 'balance_change_percent' => $summaryData->change->percent ?? 0,
                 'monthly_transactions' => $currentTransactions,
                 'activity_change_percent' => round($activityChange, 1),
@@ -2043,10 +2104,8 @@ class WalletController extends Controller
      *
      * Mode handling:
      *   - isk_visible: total_amount + pct_of_corp both kept.
-     *   - percentage:  total_amount still in the payload (the % is
-     *                  derived from it on the server); frontend renders
-     *                  only the % column. Sending both lets the viewer's
-     *                  own row's % math match for free.
+     *   - percentage:  total_amount and corp_total NULLED OUT; pct_of_corp
+     *                  is kept, rounded to the one decimal the page shows.
      *   - rank_only:   total_amount AND pct_of_corp NULLED OUT so the
      *                  response carries no raw numbers at all.
      *
@@ -2155,16 +2214,16 @@ class WalletController extends Controller
                 }
             }
 
-            // Apply the privacy mode SERVER-SIDE. rank_only NULLS both
-            // total_amount and pct_of_corp so a curious member opening
-            // devtools can't peek at the raw numbers we are supposed to
-            // be hiding. percentage keeps total_amount because the % is
-            // derived from it; the frontend simply doesn't render the ISK
-            // column in that mode.
+            // Apply the privacy mode SERVER-SIDE, so a member opening
+            // devtools can't peek at the numbers the mode hides. Hiding the
+            // ISK column only in the page still sent every amount.
             $applyMode = static function (array &$row) use ($mode): void {
                 if ($mode === 'rank_only') {
                     $row['total_amount'] = null;
                     $row['pct_of_corp']  = null;
+                } elseif ($mode === 'percentage') {
+                    $row['total_amount'] = null;
+                    $row['pct_of_corp']  = round($row['pct_of_corp'], 1);
                 }
             };
             foreach ($topRows as &$r) {
@@ -2180,7 +2239,7 @@ class WalletController extends Controller
                 'period'         => $period,
                 'mode'           => $mode,
                 'size'           => $size,
-                'corp_total'     => $mode === 'rank_only' ? null : $corpTotal,
+                'corp_total'     => $mode === 'isk_visible' ? $corpTotal : null,
                 'top'            => array_values($topRows),
                 'viewer_row'     => $viewerRow,
                 'viewer_in_top'  => $viewerInTop,

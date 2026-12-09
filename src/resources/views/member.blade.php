@@ -1152,7 +1152,10 @@ function loadPerformanceScore() {
         .then(data => {
             const current = data.current_month.balance;
             const last = data.last_month.balance;
-            const performance = last > 0 ? ((current - last) / last * 100) : 0;
+            // The server leaves the amounts out when they are hidden from members.
+            const performance = (current === null || last === null)
+                ? (data.change.percent || 0)
+                : (last > 0 ? ((current - last) / last * 100) : 0);
             
             const scoreEl = document.getElementById('performance-score');
             const compEl = document.getElementById('performance-comparison');
@@ -1260,8 +1263,8 @@ function loadBalanceTrendChart(months = 6) {
             if (!config.showBalance) {
                 const max = Math.max(...displayData);
                 const min = Math.min(...displayData);
-                displayData = displayData.map(val => 
-                    ((val - min) / (max - min)) * 100
+                displayData = displayData.map(val =>
+                    max > min ? ((val - min) / (max - min)) * 100 : 50
                 );
             }
             
