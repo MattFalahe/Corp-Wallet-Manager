@@ -4,6 +4,8 @@ namespace CorpWalletManager\Console\Commands;
 
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use CorpWalletManager\Models\CharacterContribution;
 use CorpWalletManager\Services\ContributionService;
@@ -53,7 +55,33 @@ class BackfillCharacterContributionsCommand extends Command
         // Ascending for the progress sweep.
         $periodsAsc = array_reverse($periods);
 
+        // The hourly scan writes the same rows: a row it added this hour would
+        // be counted a second time when the backfill replays its month. This
+        // waits for a scan already running, and the scan skips its runs until
+        // the backfill lets go.
+        $lock = Cache::lock(ContributionService::CACHE_LOCK, 3600);
+        try {
+            $lock->block(360);
+        } catch (LockTimeoutException $e) {
+            $this->error('The hourly contributions run, or another backfill or recount, has not finished. Try again in a few minutes.');
+            return 1;
+        }
+
+        try {
+            return $this->rebuild($months, $from, $periods, $periodsAsc);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function rebuild(int $months, Carbon $from, array $periods, array $periodsAsc): int
+    {
         $this->info("Rebuilding character contributions for {$months} month(s): " . implode(', ', $periods));
+
+        // Rows SeAT inserts while the backfill runs stay above this for the
+        // hourly scan; a max() read at the end would skip them.
+        $ceiling = (int) (DB::table('corporation_wallet_journals')->max('internal_id') ?? 0);
+        $service = app(ContributionService::class);
 
         $deleted = CharacterContribution::whereIn('period', $periods)->delete();
         $this->info("Cleared {$deleted} existing cache rows for those periods.");
@@ -76,6 +104,12 @@ class BackfillCharacterContributionsCommand extends Command
             return 0;
         }
 
+        // Moved before the replay, not after: from here the hourly scan reads
+        // only rows above the ceiling, which the replay never touches, so a
+        // backfill that outlasts the lock still cannot count a row twice.
+        $watermark = max($ceiling, (int) $service->getWatermark());
+        $service->setWatermark($watermark);
+
         $totalTuples = $totalCorps * count($periodsAsc);
         $startTs     = microtime(true);
 
@@ -84,7 +118,6 @@ class BackfillCharacterContributionsCommand extends Command
         $bar->setMessage('Starting...');
         $bar->start();
 
-        $service        = app(ContributionService::class);
         $totalScanned   = 0;
         $totalClassified = 0;
 
@@ -98,6 +131,7 @@ class BackfillCharacterContributionsCommand extends Command
 
                 $query = DB::table('corporation_wallet_journals')
                     ->where('corporation_id', $corpId)
+                    ->where('internal_id', '<=', $ceiling)
                     ->whereBetween('date', [$start, $end])
                     ->orderBy('internal_id');
                 $query = JournalFilters::excludeInternalTransfers($query, $corpId);
@@ -114,11 +148,6 @@ class BackfillCharacterContributionsCommand extends Command
         $bar->finish();
         $this->newLine(2);
 
-        // Advance the watermark so the hourly compute job picks up from the
-        // newest row we've now classified.
-        $maxId = (int) DB::table('corporation_wallet_journals')->max('internal_id');
-        $service->setWatermark($maxId);
-
         $elapsed = max(1, (int) round(microtime(true) - $startTs));
         $this->info(sprintf(
             'Backfill complete. Scanned %d journal rows, classified %d into per-character buckets in %ds.',
@@ -126,7 +155,7 @@ class BackfillCharacterContributionsCommand extends Command
             $totalClassified,
             $elapsed
         ));
-        $this->info("Watermark advanced to internal_id {$maxId}.");
+        $this->info("Watermark advanced to internal_id {$watermark}.");
 
         return 0;
     }

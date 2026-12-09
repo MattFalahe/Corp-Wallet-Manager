@@ -26,10 +26,11 @@ use CorpWalletManager\Support\JournalFilters;
  * Four independent passes, each gated by its own threshold setting (0 = off):
  *
  *   - Large transactions: an incremental scan of corporation_wallet_journals
- *     by the monotonic internal_id surrogate key, so every journal row is
- *     considered exactly once with no dedup table. The first run adopts the
- *     current high-water mark without alerting, so enabling the feature
- *     never replays the whole journal history.
+ *     by the monotonic internal_id surrogate key, with no dedup table. Each
+ *     run reads up to the highest id present when it starts, so no row is
+ *     scanned twice and one inserted mid-run waits for the next run. The
+ *     first run adopts the current high-water mark without alerting, so
+ *     enabling the feature never replays the whole journal history.
  *
  *   - Low balance: each corporation's true balance (summed across divisions
  *     from corporation_wallet_balances) is compared against a threshold and
@@ -45,8 +46,7 @@ use CorpWalletManager\Support\JournalFilters;
  *   - Unusual recipient: a corporation_account_withdrawal sent to a
  *     second_party_id that has never received from this corp before (older
  *     than the configured cold-history window) above a threshold. Uses the
- *     same watermark scheme as large_transfer so each journal row is
- *     considered exactly once.
+ *     same watermark scheme as the large-transaction pass.
  *
  * Each detection delivers to subscribed Discord webhooks (works standalone)
  * and, when Manager Core is installed, publishes to its cross-plugin event
@@ -197,12 +197,17 @@ class DetectWalletAlerts implements ShouldQueue
 
         $watermark = (int) $watermark;
 
+        // Read before the rows: a row that lands while alerts are posting
+        // stays above the ceiling for the next run instead of being skipped.
+        $ceiling = (int) (DB::table('corporation_wallet_journals')->max('internal_id') ?? $watermark);
+
         // One extra row tells us whether the batch cap was hit.
         // Internal transfers (corp -> corp between divisions) are excluded
         // because they aren't real outflows; they would otherwise spam
         // large-tx alerts on every division-balance rebalance.
         $rowsQuery = DB::table('corporation_wallet_journals')
             ->where('internal_id', '>', $watermark)
+            ->where('internal_id', '<=', $ceiling)
             ->whereRaw('ABS(amount) >= ?', [$threshold]);
         $rowsQuery = JournalFilters::excludeInternalTransfers($rowsQuery);
 
@@ -219,14 +224,12 @@ class DetectWalletAlerts implements ShouldQueue
         }
 
         // Advance the watermark. When capped, resume right after the last
-        // row handled; otherwise jump to the newest journal row so
-        // sub-threshold rows are not rescanned next run.
+        // row handled; otherwise move to the ceiling so sub-threshold rows
+        // are not rescanned next run.
         if ($capped && $rows->isNotEmpty()) {
             $newWatermark = (int) $rows->last()->internal_id;
         } else {
-            $newWatermark = (int) (DB::table('corporation_wallet_journals')
-                ->where('internal_id', '>', $watermark)
-                ->max('internal_id') ?? $watermark);
+            $newWatermark = max($watermark, $ceiling);
         }
 
         Settings::setSetting(self::WATERMARK_KEY, $newWatermark);
@@ -499,8 +502,12 @@ class DetectWalletAlerts implements ShouldQueue
 
         $watermark = (int) $watermark;
 
+        // Read before the rows, for the same reason as the large-transaction pass.
+        $ceiling = (int) (DB::table('corporation_wallet_journals')->max('internal_id') ?? $watermark);
+
         $rows = DB::table('corporation_wallet_journals')
             ->where('internal_id', '>', $watermark)
+            ->where('internal_id', '<=', $ceiling)
             ->where('ref_type', 'corporation_account_withdrawal')
             ->where('amount', '<=', -$threshold)
             ->whereNotNull('second_party_id')
@@ -526,9 +533,7 @@ class DetectWalletAlerts implements ShouldQueue
         if ($capped && $rows->isNotEmpty()) {
             $newWatermark = (int) $rows->last()->internal_id;
         } else {
-            $newWatermark = (int) (DB::table('corporation_wallet_journals')
-                ->where('internal_id', '>', $watermark)
-                ->max('internal_id') ?? $watermark);
+            $newWatermark = max($watermark, $ceiling);
         }
 
         Settings::setSetting(self::UNUSUAL_RECIPIENT_WATERMARK_KEY, $newWatermark);

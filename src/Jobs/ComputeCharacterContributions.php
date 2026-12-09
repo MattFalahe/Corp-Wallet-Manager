@@ -94,8 +94,17 @@ class ComputeCharacterContributions implements ShouldQueue
             ]);
         }
 
+        // Read before the rows, not after: SeAT keeps inserting journal rows
+        // while this batch is classified, and a max() taken afterwards would
+        // move the watermark past rows nobody read.
+        $ceiling = (int) (DB::table('corporation_wallet_journals')->max('internal_id') ?? 0);
+        if ($ceiling <= $watermark) {
+            return;
+        }
+
         $rows = DB::table('corporation_wallet_journals')
             ->where('internal_id', '>', $watermark)
+            ->where('internal_id', '<=', $ceiling)
             ->orderBy('internal_id')
             ->limit(self::BATCH_CAP + 1)
             ->get();
@@ -109,17 +118,9 @@ class ComputeCharacterContributions implements ShouldQueue
 
         $processed = $service->applyJournalBatch($rows);
 
-        if ($capped) {
-            // Resume right after the last row we handled so we don't skip
-            // un-handled large-batch tail entries.
-            $newWatermark = (int) $rows->last()->internal_id;
-        } else {
-            // Caught up. Jump to the newest journal row so unclassified
-            // rows aren't rescanned next run.
-            $newWatermark = (int) (DB::table('corporation_wallet_journals')
-                ->where('internal_id', '>', $watermark)
-                ->max('internal_id') ?? $watermark);
-        }
+        // Capped: resume right after the last row handled. Otherwise every
+        // row up to the ceiling was read.
+        $newWatermark = $capped ? (int) $rows->last()->internal_id : $ceiling;
 
         $service->setWatermark($newWatermark);
 
