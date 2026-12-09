@@ -153,6 +153,12 @@ class WebhookService
      */
     public function sendOneEmbed(Webhook $webhook, array $embed): void
     {
+        if ($webhook->urlLost()) {
+            $webhook->recordFailure(Webhook::URL_LOST_MESSAGE);
+
+            throw new \RuntimeException(Webhook::URL_LOST_MESSAGE);
+        }
+
         // Single attempt - a test should give immediate feedback rather
         // than block the operator behind retries.
         try {
@@ -177,6 +183,15 @@ class WebhookService
      */
     private function send(Webhook $webhook, array $payload, int $maxAttempts = 3): bool
     {
+        if ($webhook->urlLost()) {
+            $webhook->recordFailure(Webhook::URL_LOST_MESSAGE);
+            Log::warning('[Corp Wallet Manager] Webhook URL could not be decrypted, nothing sent', [
+                'webhook_id' => $webhook->id,
+            ]);
+
+            return false;
+        }
+
         try {
             $response = $this->postWithRetry($webhook->webhook_url, $payload, $maxAttempts);
 

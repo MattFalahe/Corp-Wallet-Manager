@@ -1102,6 +1102,7 @@ GROUP BY corporation_id, prediction_method;',
         <li>Open Diagnostic &rarr; Notification Testing and fire a test delivery for the category against the corp. The result shows per-webhook outcomes with Discord\'s HTTP detail.</li>
         <li>Hover the warning icon next to the webhook\'s health pill to see the last delivery error.</li>
         <li>Verify the Discord channel allows webhook posts and the webhook URL has not been rotated in Discord (rotating revokes the URL).</li>
+        <li>If the webhook says <em>URL has to be entered again</em>, its stored URL can no longer be decrypted, because SeAT\'s APP_KEY changed or the database came from another server. Edit the webhook and paste the URL again.</li>
     </ul>',
 
     'issue4_title' => 'Top Contributors Shows Unknown / NPC IDs',
@@ -1163,14 +1164,14 @@ GROUP BY corporation_id, prediction_method;',
     'webhooks_fields_list' => '<ul>
         <li><strong>Name:</strong> Operator-friendly label (e.g. "Leadership Channel", "Alerts to FC").</li>
         <li><strong>Scope:</strong> A single corporation (receives that corp\'s reports / alerts) or Global (receives every corp\'s reports / alerts).</li>
-        <li><strong>Discord URL:</strong> Validated to be a Discord webhook endpoint. The stored URL is hidden from model serialisation and never written to logs.</li>
+        <li><strong>Discord URL:</strong> Validated to be a Discord webhook endpoint, stored encrypted with SeAT\'s APP_KEY and never shown again. When editing, leave it empty to keep the URL the webhook has. A delivery error quotes the URL with its token cut. If APP_KEY changes, or the database is restored on another server, the URL can no longer be decrypted: nothing is sent to that webhook, and Settings asks for the URL again.</li>
         <li><strong>Role mention:</strong> Optional Discord role ID pinged on delivery. When a Discord role provider is installed (SeAT Broadcast / SeAT Connector / warlof), the "Pick from Discord" button opens an inline picker with role color dots, names, and snowflake IDs; otherwise enter the role ID by hand. A live preview pill shows how the saved value will display.</li>
         <li><strong>Report subscriptions:</strong> Weekly summary (Mondays) / Monthly summary (1st of month) / On-demand reports (generated from the Director view).</li>
         <li><strong>Alert subscriptions:</strong> Large transactions / Low balance / Member contribution drop / Unusual recipient.</li>
         <li><strong>Enabled toggle:</strong> Disable a webhook without deleting it (subscriptions persist).</li>
     </ul>',
     'webhooks_health_title' => 'Delivery Health',
-    'webhooks_health_desc' => 'Each webhook tracks success and failure counts plus the last error. The webhook list shows a success-rate percentage colour-coded (&geq; 90% green, &geq; 70% yellow, below red, "Not tested" when no deliveries have fired). Hover the warning icon next to the percentage to see the last delivery error verbatim.',
+    'webhooks_health_desc' => 'Each webhook tracks success and failure counts plus the last error. The webhook list shows a success-rate percentage colour-coded (&geq; 90% green, &geq; 70% yellow, below red, "Not tested" when no deliveries have fired). Hover the warning icon next to the percentage to see the last delivery error, with the webhook URL\'s token cut.',
     'webhooks_routing_title' => 'Notification Routing Map',
     'webhooks_routing_desc' => 'Settings &rarr; Notification Routing shows a read-only map of every notification category, which webhook(s) currently route each one, and the resolved role-mention pill for each (scope: Global or Corp N). The summary at the top counts total categories, delivering categories, and silent categories (any with no enabled subscriber). Used as a sanity check that the routing matches operator intent without opening each webhook\'s edit form.',
     'webhooks_event_bus_title' => 'Event Bus Publishing (Manager Core required)',

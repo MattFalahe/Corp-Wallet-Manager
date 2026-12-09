@@ -2,7 +2,9 @@
 
 namespace CorpWalletManager\Models;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Seat\Services\Models\ExtensibleModel;
 
@@ -67,6 +69,50 @@ class Webhook extends ExtensibleModel
     protected $hidden = [
         'webhook_url',
     ];
+
+    /**
+     * Sent to delivery health and the test buttons in place of a post, for a
+     * URL that can no longer be decrypted.
+     */
+    public const URL_LOST_MESSAGE = 'The stored webhook URL could not be decrypted, because SeAT\'s APP_KEY has changed or this database came from another server. Enter the URL again in Settings.';
+
+    /**
+     * Kept encrypted with SeAT's APP_KEY: the token in the URL lets anyone post
+     * to the channel, so it should not sit readable in the table or in a dump
+     * of it.
+     *
+     * A row still in plain text reads as it is, in case the code gets here
+     * before the migration has. One that can no longer be decrypted reads as
+     * empty, so nothing is sent to it and Settings asks for the URL again
+     * instead of a page breaking.
+     */
+    public function getWebhookUrlAttribute($value): ?string
+    {
+        if ($value === null || $value === '' || preg_match('#^https?://#i', (string) $value)) {
+            return $value;
+        }
+
+        try {
+            return Crypt::decryptString((string) $value);
+        } catch (DecryptException $e) {
+            return '';
+        }
+    }
+
+    public function setWebhookUrlAttribute($value): void
+    {
+        $this->attributes['webhook_url'] = $value === null || $value === ''
+            ? $value
+            : Crypt::encryptString((string) $value);
+    }
+
+    /**
+     * Whether the stored URL could not be read, so it has to be entered again.
+     */
+    public function urlLost(): bool
+    {
+        return (string) $this->webhook_url === '';
+    }
 
     /**
      * Map a GenerateReport report type onto one of the three webhook

@@ -542,12 +542,27 @@ class DiagnosticController extends Controller
             return $this->result('warn', 'Webhook URL format', 'Table missing');
         }
 
-        $bad = Webhook::query()
-            ->where('webhook_url', 'NOT REGEXP', '^https://(discord|discordapp)\\.com/api/webhooks/')
-            ->count();
+        // URLs are stored encrypted, so each is read through the model.
+        $lost = 0;
+        $bad = 0;
+        foreach (Webhook::all() as $webhook) {
+            if ($webhook->urlLost()) {
+                $lost++;
+            } elseif (! preg_match('#^https://(discord|discordapp)\.com/api/webhooks/#i', $webhook->webhook_url)) {
+                $bad++;
+            }
+        }
 
+        $problems = [];
+        if ($lost > 0) {
+            $problems[] = "{$lost} webhook(s) have a URL that could not be decrypted, because SeAT's APP_KEY has changed or this database came from another server. Nothing is sent to them until the URL is entered again in Settings";
+        }
         if ($bad > 0) {
-            return $this->result('warn', 'Webhook URL format', "{$bad} webhook(s) have a URL that does not look like a Discord webhook endpoint");
+            $problems[] = "{$bad} webhook(s) have a URL that does not look like a Discord webhook endpoint";
+        }
+
+        if ($problems !== []) {
+            return $this->result('warn', 'Webhook URL format', implode('. ', $problems));
         }
         return $this->result('pass', 'Webhook URL format', 'All webhook URLs match the Discord endpoint pattern');
     }

@@ -512,7 +512,7 @@
     {{-- ==================== SYSTEM VALIDATION ==================== --}}
     <div class="diag-tab-pane {{ $activeTab === 'system-validation' ? 'active' : '' }}" id="system-validation">
         <div class="diag-tab-intro">
-            <p><strong>What this tab does:</strong> checks the coherence of CWM's configuration vs what's actually in the database - registered schedule expressions match the expected ones, permissions are assigned to roles, webhook URLs look like Discord URLs, job watermarks have been initialised.</p>
+            <p><strong>What this tab does:</strong> checks the coherence of CWM's configuration vs what's actually in the database - registered schedule expressions match the expected ones, permissions are assigned to roles, webhook URLs can be decrypted and look like Discord URLs, job watermarks have been initialised.</p>
             <p><strong>When to use:</strong> after upgrading, after manually editing settings, or when a scheduled job appears to not be running.</p>
             <p><strong>Heads up:</strong> the "Permission assignment" check just counts permission rows tagged <code>corpwalletmanager.*</code>; it doesn't validate that the right roles have the right permissions.</p>
         </div>
@@ -1505,7 +1505,8 @@
                 <div class="alert alert-warning mt-2" style="font-size:0.85rem;">
                     <i class="fas fa-exclamation-triangle"></i>
                     One or more deliveries failed. Common causes: the webhook URL was rotated in Discord (404), the
-                    channel was deleted, or Discord throttled the request (429). Each row's <em>Detail</em> column
+                    channel was deleted, Discord throttled the request (429), or the stored URL could not be
+                    decrypted after SeAT's APP_KEY changed. Each row's <em>Detail</em> column
                     shows the precise error. The webhook's success/failure counter is updated regardless.
                 </div>
             @endif

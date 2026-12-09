@@ -23,11 +23,16 @@ class WebhookController extends Controller
     public function save(Request $request)
     {
         $creating = ! $request->filled('webhook_id');
+        $webhook = $creating ? null : Webhook::find($request->input('webhook_id'));
+
+        // The URL is never sent back to the page, so on edit a blank field
+        // keeps it, unless it can no longer be decrypted.
+        $urlRequired = $webhook === null || $webhook->urlLost();
 
         $validated = $request->validate([
             'name'            => 'required|string|max:100',
             'webhook_url'     => array_merge(
-                [$creating ? 'required' : 'nullable'],
+                [$urlRequired ? 'required' : 'nullable'],
                 ['url', 'max:2048', 'regex:/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//i']
             ),
             'corporation_id'  => 'nullable|integer|min:1',
@@ -53,20 +58,18 @@ class WebhookController extends Controller
         ];
 
         // Only touch the secret URL when one was actually supplied — on
-        // edit, a blank field means "keep the current URL".
+        // edit, a blank field means "keep the current URL". The model
+        // encrypts it.
         if ($request->filled('webhook_url')) {
             $data['webhook_url'] = $validated['webhook_url'];
         }
 
-        if (! $creating) {
-            $webhook = Webhook::find($request->input('webhook_id'));
-            if ($webhook) {
-                $webhook->update($data);
+        if ($webhook) {
+            $webhook->update($data);
 
-                return redirect()
-                    ->route('corpwalletmanager.settings')
-                    ->with('success', 'Webhook updated.');
-            }
+            return redirect()
+                ->route('corpwalletmanager.settings')
+                ->with('success', 'Webhook updated.');
         }
 
         Webhook::create($data);

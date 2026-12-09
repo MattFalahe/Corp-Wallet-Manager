@@ -853,7 +853,7 @@
                                 <label for="cwm-wh-url">Discord Webhook URL <span class="text-danger">*</span></label>
                                 <input type="url" class="form-control" id="cwm-wh-url" name="webhook_url"
                                        placeholder="https://discord.com/api/webhooks/..." required>
-                                <small class="text-muted">Discord &rarr; Server Settings &rarr; Integrations &rarr; Webhooks.</small>
+                                <small class="text-muted">Discord &rarr; Server Settings &rarr; Integrations &rarr; Webhooks. Stored encrypted and never shown again.</small>
                             </div>
 
                             <div class="form-group">
@@ -996,10 +996,16 @@
                                             'notify_low_balance' => $wh->notify_low_balance,
                                             'notify_contribution_drop' => $wh->notify_contribution_drop,
                                             'notify_unusual_recipient' => $wh->notify_unusual_recipient,
+                                            'url_lost' => $wh->urlLost(),
                                         ];
                                     @endphp
                                     <tr>
-                                        <td><strong>{{ $wh->name }}</strong></td>
+                                        <td>
+                                            <strong>{{ $wh->name }}</strong>
+                                            @if($wh->urlLost())
+                                                <br><span class="text-warning" title="{{ \CorpWalletManager\Models\Webhook::URL_LOST_MESSAGE }}"><i class="fas fa-exclamation-triangle"></i> URL has to be entered again</span>
+                                            @endif
+                                        </td>
                                         <td>
                                             @if($wh->corporation_id)
                                                 @php
@@ -1926,9 +1932,14 @@ function cwmEditWebhook(wh) {
     document.getElementById('cwm-wh-unusual-recipient').checked = !!wh.notify_unusual_recipient;
     document.getElementById('cwm-wh-enabled').checked = !!wh.is_enabled;
     var url = document.getElementById('cwm-wh-url');
-    url.removeAttribute('required');
     url.value = '';
-    url.placeholder = 'Leave blank to keep the current webhook URL';
+    if (wh.url_lost) {
+        url.setAttribute('required', 'required');
+        url.placeholder = 'The stored URL could not be decrypted: paste it again';
+    } else {
+        url.removeAttribute('required');
+        url.placeholder = 'Leave blank to keep the current webhook URL';
+    }
     var wrap = document.getElementById('cwm-webhook-form-wrap');
     wrap.style.display = '';
     wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
