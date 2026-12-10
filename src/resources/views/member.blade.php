@@ -642,6 +642,63 @@
             </div>
         </div>
 
+        {{-- My Buyback. Stays hidden unless Buyback Manager is installed and
+             the selected corporation runs a buyback or has contracts made
+             out to it. --}}
+        <div class="row" id="personal-buyback-section" style="display:none;">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">
+                            <i class="fas fa-hand-holding-usd"></i> My Buyback
+                        </h3>
+                        <div class="card-tools d-flex align-items-center" style="gap: 8px;">
+                            <span class="badge badge-info">Buyback Manager</span>
+                            <select id="personal-buyback-months" class="form-control form-control-sm"
+                                    style="width: auto; display: inline-block;" aria-label="Buyback window">
+                                <option value="1">This month</option>
+                                <option value="3" selected>Last 3 months</option>
+                                <option value="6">Last 6 months</option>
+                                <option value="12">Last 12 months</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center">
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-buyback-received">-</h5>
+                                    <span class="description-text">RECEIVED</span>
+                                    <small class="d-block text-muted" id="personal-buyback-contracts"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-buyback-market">-</h5>
+                                    <span class="description-text">MARKET VALUE</span>
+                                    <small class="d-block text-muted" id="personal-buyback-rate"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-buyback-open">-</h5>
+                                    <span class="description-text">OPEN CONTRACTS</span>
+                                    <small class="d-block text-muted" id="personal-buyback-open-asked"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-buyback-last">-</h5>
+                                    <span class="description-text">LAST SALE</span>
+                                </div>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block mt-2">What your characters sold to this corporation's buyback through Buyback Manager. Received is what each completed contract asked.</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         </div> {{-- /#mv-my-contribution --}}
 
         {{-- ============================================================ --}}
@@ -2557,6 +2614,45 @@ function loadMyContributionTab(force) {
     loadPersonalMmCompliance();
     loadPersonalMilestones();
     loadPersonalRatting();
+    loadPersonalBuyback();
+}
+
+function loadPersonalBuyback() {
+    const section = document.getElementById('personal-buyback-section');
+    const sel = document.getElementById('personal-buyback-months');
+    if (!section) return;
+    if (sel && sel.dataset.bound !== '1') {
+        sel.dataset.bound = '1';
+        sel.addEventListener('change', loadPersonalBuyback);
+    }
+    const months = sel ? sel.value : '3';
+    fetch(buildUrl(addCorpParam('/corp-wallet-manager/api/personal-buyback?months=' + encodeURIComponent(months))))
+        .then(r => r.json())
+        .then(data => {
+            if (!data || !data.available || !data.covered) {
+                section.style.display = 'none';
+                return;
+            }
+            section.style.display = '';
+
+            const set = (id, text) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = text;
+            };
+            const n = data.contracts || 0;
+            set('personal-buyback-received', formatISK(data.received || 0, true));
+            set('personal-buyback-contracts', n + (n === 1 ? ' contract' : ' contracts'));
+            set('personal-buyback-market', (data.market_value || 0) > 0 ? formatISK(data.market_value, true) : '-');
+            set('personal-buyback-rate', data.rate !== null && data.rate !== undefined ? 'Paid ' + Number(data.rate).toFixed(1) + '% of it' : '');
+            const open = data.open_count || 0;
+            set('personal-buyback-open', String(open));
+            set('personal-buyback-open-asked', open > 0 ? formatISK(data.open_asked || 0, true) + ' asked' : '');
+            set('personal-buyback-last', data.last_sale ? String(data.last_sale) + ' EVE' : '-');
+        })
+        .catch(err => {
+            console.error('Error loading buyback:', err);
+            section.style.display = 'none';
+        });
 }
 
 function loadPersonalRatting() {

@@ -1049,6 +1049,14 @@
                     <p><strong>{{ trans('corpwalletmanager::help.best_for') }}:</strong> {{ trans('corpwalletmanager::help.planetary_tax_tab_best') }}</p>
                 </div>
 
+                <div class="tab-explanation">
+                    <h5><i class="fas fa-hand-holding-usd"></i> {{ trans('corpwalletmanager::help.buyback_tab_title') }} <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+                    <p><strong>{{ trans('corpwalletmanager::help.purpose') }}:</strong> {!! trans('corpwalletmanager::help.buyback_tab_purpose') !!}</p>
+                    <p><strong>{{ trans('corpwalletmanager::help.features') }}:</strong></p>
+                    {!! trans('corpwalletmanager::help.buyback_tab_features') !!}
+                    <p><strong>{{ trans('corpwalletmanager::help.best_for') }}:</strong> {{ trans('corpwalletmanager::help.buyback_tab_best') }}</p>
+                </div>
+
                 <div class="info-box">
                     <i class="fas fa-sync"></i>
                     <strong>{{ trans('corpwalletmanager::help.data_refresh') }}:</strong>

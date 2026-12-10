@@ -889,6 +889,17 @@
                             <tr><th style="padding-left:18px;">First party id</th><td>{{ $fmtParty($row['first_party_id']) }}</td></tr>
                             <tr><th style="padding-left:18px;">Second party id</th><td>{{ $fmtParty($row['second_party_id']) }}</td></tr>
                             <tr><th style="padding-left:18px;">Description</th><td>{{ $row['description'] }}</td></tr>
+                            @if(! empty($walletTrace['buyback']))
+                                @php
+                                    $bb = $walletTrace['buyback'];
+                                    $bbText = 'Contract ' . $bb['contract_id'] . ' (' . $bb['status'] . '), sold by ' . $fmtParty($bb['seller_id'])
+                                        . ': ' . $bb['items'] . ($bb['items'] === 1 ? ' item' : ' items')
+                                        . ', asked ' . number_format($bb['asked'], 2) . ' ISK, quoted ' . number_format($bb['quoted'], 2) . ' ISK'
+                                        . (! empty($bb['market_value']) ? ', market value ' . number_format($bb['market_value'], 2) . ' ISK' : '')
+                                        . '. The large-transaction alert names it.';
+                                @endphp
+                                <tr><th style="padding-left:18px;">Buyback Manager</th><td>{{ $bbText }}</td></tr>
+                            @endif
                         </tbody>
                     </table>
                 </div>

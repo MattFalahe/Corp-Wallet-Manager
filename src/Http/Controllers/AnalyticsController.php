@@ -1620,6 +1620,36 @@ class AnalyticsController extends Controller
     }
 
     /**
+     * The Buyback tab: what the corporation's buyback bought through Buyback
+     * Manager over the last 1, 3, 6 or 12 months, who paid, and what is open.
+     */
+    public function buyback(Request $request)
+    {
+        $corporationId = $this->getCorporationId($request);
+
+        try {
+            $service = app(\CorpWalletManager\Services\BuybackService::class);
+            if (! $service->isAvailable()) {
+                return response()->json(['success' => true, 'available' => false]);
+            }
+            if (! $corporationId) {
+                return response()->json(['success' => false, 'message' => 'Corporation not selected.'], 400);
+            }
+
+            $months = in_array((int) $request->get('months'), [1, 3, 6, 12], true) ? (int) $request->get('months') : 3;
+
+            return response()->json(
+                ['success' => true, 'available' => true]
+                + $service->corporationSummary((int) $corporationId, $months)
+            );
+        } catch (\Exception $e) {
+            Log::error('buyback failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => 'Failed to load the Buyback figures.'], 500);
+        }
+    }
+
+    /**
      * Import vs export PI customs-tax totals over a trailing day window
      * (30 / 90 / 180 / 365) for the Planetary Tax tab's trend chart. Two
      * series only, so the chart stays readable regardless of how many

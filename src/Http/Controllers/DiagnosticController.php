@@ -1337,11 +1337,14 @@ class DiagnosticController extends Controller
         // alliance_infos -> universe_names -> ESI). Lets operators
         // tracing a journal entry see "Mercurialis Inc. [98692850]"
         // instead of a bare snowflake when investigating attribution.
+        $buyback = app(\CorpWalletManager\Services\BuybackService::class)->contractForJournalRow($row);
+
         $partyIds = array_values(array_filter([
             (int) ($row->corporation_id ?? 0),
             (int) ($row->first_party_id ?? 0),
             (int) ($row->second_party_id ?? 0),
             $classification ? (int) $classification['character_id'] : 0,
+            $buyback ? $buyback['seller_id'] : 0,
         ]));
         $partyNames = empty($partyIds)
             ? []
@@ -1361,6 +1364,9 @@ class DiagnosticController extends Controller
             'matching_webhooks'     => $matchingWebhooks,
             'published_events'      => $publishedEvents,
             'party_names'           => $partyNames,
+            // The Buyback Manager contract this row paid, which the
+            // large-transaction alert names.
+            'buyback'               => $buyback,
             // Rows the scan passed before 3.0.3 keep how they were counted:
             // bounty, ESS and mission rows with the second party unread,
             // donations with a tax code looked for in the description only,

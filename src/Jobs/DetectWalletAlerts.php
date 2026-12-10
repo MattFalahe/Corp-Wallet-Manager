@@ -14,6 +14,7 @@ use CorpWalletManager\Models\AlertState;
 use CorpWalletManager\Models\AnomalyState;
 use CorpWalletManager\Models\CharacterContribution;
 use CorpWalletManager\Models\Settings;
+use CorpWalletManager\Services\BuybackService;
 use CorpWalletManager\Services\ContributionService;
 use CorpWalletManager\Services\EntityNameResolver;
 use CorpWalletManager\Services\RattingManagerService;
@@ -247,11 +248,12 @@ class DetectWalletAlerts implements ShouldQueue
     {
         $corporationId = (int) $row->corporation_id;
         $corpName = $this->corporationName($corporationId);
+        $buyback = $this->buybackContract($row);
 
         app(WebhookService::class)->dispatchAlert(
             $corporationId,
             'large_transfer',
-            $this->largeTransactionEmbed($row, $corpName)
+            $this->largeTransactionEmbed($row, $corpName, $buyback)
         );
 
         if (class_exists(\ManagerCore\Topics::class)) {
@@ -266,7 +268,30 @@ class DetectWalletAlerts implements ShouldQueue
                 'date'            => (string) $row->date,
                 'description'     => (string) $row->description,
                 'role_id'         => null,
+                // The Buyback Manager contract the row paid, or null.
+                'buyback'         => $buyback,
             ]);
+        }
+    }
+
+    /**
+     * The Buyback Manager contract a journal row paid, with the seller's
+     * name, or null. A failed lookup never stops the alert.
+     */
+    private function buybackContract($row): ?array
+    {
+        try {
+            $contract = app(BuybackService::class)->contractForJournalRow($row);
+            if ($contract === null) {
+                return null;
+            }
+            $names = app(EntityNameResolver::class)->resolve([$contract['seller_id']], true);
+
+            return $contract + ['seller_name' => $names[$contract['seller_id']]['name'] ?? ('Character ' . $contract['seller_id'])];
+        } catch (\Throwable $e) {
+            Log::warning('DetectWalletAlerts: Buyback contract not read', ['transaction_id' => $row->id ?? null, 'error' => $e->getMessage()]);
+
+            return null;
         }
     }
 
@@ -625,17 +650,30 @@ class DetectWalletAlerts implements ShouldQueue
             ->value('name') ?? ('Corporation ' . $corporationId);
     }
 
-    private function largeTransactionEmbed($row, string $corpName): array
+    private function largeTransactionEmbed($row, string $corpName, ?array $buyback = null): array
     {
         $amount = (float) $row->amount;
         $incoming = $amount >= 0;
 
+        $buybackFields = [];
+        if ($buyback !== null) {
+            $value = 'Contract ' . $buyback['contract_id'] . ' from ' . $buyback['seller_name']
+                . ', ' . $buyback['items'] . ($buyback['items'] === 1 ? ' item' : ' items')
+                . '. Quoted ' . number_format($buyback['quoted'], 2) . ' ISK';
+            if (($buyback['market_value'] ?? 0) > 0) {
+                $value .= ', market value ' . number_format($buyback['market_value'], 2) . ' ISK';
+            }
+            $buybackFields[] = ['name' => 'Buyback', 'value' => $value . '.', 'inline' => false];
+        }
+
         return [
             'title'       => 'Large Wallet Transaction',
-            'description' => 'A transaction on **' . $corpName . '** met the alert threshold.',
+            'description' => $buyback !== null
+                ? 'A Buyback Manager contract paid by **' . $corpName . '** met the alert threshold.'
+                : 'A transaction on **' . $corpName . '** met the alert threshold.',
             'color'       => $incoming ? 3066993 : 15158332, // green / red
             'timestamp'   => now()->toIso8601String(),
-            'fields'      => [
+            'fields'      => array_merge($buybackFields, [
                 [
                     'name'   => $incoming ? 'Amount Received' : 'Amount Spent',
                     'value'  => number_format(abs($amount), 2) . ' ISK',
@@ -656,7 +694,7 @@ class DetectWalletAlerts implements ShouldQueue
                     'value'  => (string) $row->date,
                     'inline' => false,
                 ],
-            ],
+            ]),
             'footer'      => ['text' => 'Corp Wallet Manager'],
         ];
     }

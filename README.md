@@ -21,7 +21,7 @@ When Manager Core is installed, CWM publishes seven wallet and member topics to 
 
 ### 📊 Director Analytics
 
-Five director-view tabs answer the operator's most common questions about corp finances.
+Six director-view tabs answer the operator's most common questions about corp finances.
 
 | Tab | Question it answers |
 |-----|---------------------|
@@ -30,6 +30,7 @@ Five director-view tabs answer the operator's most common questions about corp f
 | **Expense Attribution by Category** | Where did the corp's ISK go? A hardcoded nine-category taxonomy that survives across CCP ref_type drift (Alliance Tax, Corp Withdrawal, Market Fees, Office Rental, Industry Costs, Contracts, Structure & Sovereignty, Insurance & War, Other). Pie, per-category table, and a click-to-toggle multi-line trend. |
 | **Alliance Tax Reconciliation** | Is the corp's alliance remit math right? Expected (per-bucket income times per-bucket rate) vs actual (outgoing payments matching configured recipient IDs or description keywords) over the trailing 3 / 6 / 12 months, with a per-month detail table flagging overpaid and underpaid gaps. |
 | **Planetary Tax by System** | Which systems generate the corp's PI customs tax? Per-system breakdown of POCO import + export duty (each tax row resolved to its planet's solar system via the SDE), with the import/export split, share of the total, month-over-month change, and a per-planet drill-down. An import-vs-export trend chart offers 30 / 90 / 180 day / 1 year windows and stays readable no matter how many systems you tax. |
+| **Buyback** (with Buyback Manager) | What did the buyback cost, and what did it buy? ISK paid out each month for contracts sold through Buyback Manager, how much came from the corporation wallet and how much members paid from their own, the market value bought against what was paid, the top sellers, and the contracts still open. Who paid each contract is read from the wallet journals. |
 
 ### 👤 Member-Facing Surface
 
@@ -137,6 +138,7 @@ The matrix below shows what additional surface area lights up when each suite si
 | **Mining Manager** | The authoritative tax-payment signal: every payment Mining Manager took as tax, part payments included. Top Contributors' Tax Payment column shows `paid / owed` with compliance percentage, leaving out bills MM deleted, waived or exempted and bills not yet due, and counting a bill waived in part for what is left to pay; below 80% renders in warning yellow. | Nothing direct (CWM consumes MM's signal, not the reverse). |
 | **HR Manager** | Nothing direct from HR to CWM (HR is a pure consumer). | HR subscribes to the three milestone topics and consumes the PluginBridge contribution analytics, tax compliance, director attribution, corp-wide member summary, and (v3.0.1) corp financial summary (`wallet.getCorpSummary`) capabilities to fold wallet signals into its Corp Health assessment. |
 | **Ratting Manager** (1.0.1 or newer, with Manager Core) | Read through the Plugin Bridge, for the corporations Ratting Manager tracks: a My Ratting card on the member's My Contribution tab (ratting across all their characters, bounties and ESS apart, the corporation's cut, time spent, ISK per hour), an Expected Cut vs Landed table on Profit Attribution (the corporation's cut as Ratting Manager counts it against what the corporation journal holds, over 1, 3 and 6 months), and Gone quiet context on Member Contribution Drop alerts. | `member.contribution.drop_detected` carries `ratting_gone_quiet` and `ratting_last_tick`. |
+| **Buyback Manager** | Read directly from its tables, so it works without Manager Core: the Buyback tab on the director page, a My Buyback card on the member's My Contribution tab, Buyback Sale and Buyback Purchase in the personal wallet for contracts made after the update, and the contract and seller on a large-transaction alert for a buyback payout. | `wallet.transaction_detected` carries `buyback`, the contract the row paid, or null. |
 | **Structure Manager** | No direct consumption in v3.0. The visibility-honoring contract is in place for future SM-event consumption. | Nothing direct. |
 | **SeAT Broadcast** | The Discord Role Picker reads Broadcast's `discord_roles` table when present so webhook role mentions can be picked from a list. | Nothing direct. |
 

@@ -20,6 +20,12 @@
             'text' => 'Who rats, where, when and how much they earn, from the corporation and character wallet journals.',
             'here' => 'From Ratting Manager 1.0.1, the member page shows My Ratting, Profit Attribution checks the corporation\'s cut against what landed in the corporation journal, and contribution drop alerts say when the member is on its Gone quiet list, for the corporations it tracks. It counts the ESS pilots received and the ratting of characters SeAT holds no wallet token for, which the corporation journal alone leaves out. It is read through Manager Core.',
         ],
+        'buyback-manager' => [
+            'icon' => 'fa-hand-holding-usd',
+            'url' => 'https://github.com/MattFalahe/Buyback-Manager',
+            'text' => 'Runs a corporation or player buyback: sellers appraise their items, put the quote\'s key in an in-game contract, and every contract is matched to its quote and checked.',
+            'here' => 'The director page gets a Buyback tab: what the buyback paid out each month and from which wallet, who sold, the market value bought against what was paid, and the contracts still open. The member page shows My Buyback, the personal wallet shows buyback contracts as Buyback Sale and Buyback Purchase, and a large-transaction alert on a buyback payout names the contract and the seller. Corp Wallet Manager reads it directly, so this works without Manager Core.',
+        ],
         'hr-manager' => [
             'icon' => 'fa-users',
             'url' => 'https://github.com/MattFalahe/HR-Manager',

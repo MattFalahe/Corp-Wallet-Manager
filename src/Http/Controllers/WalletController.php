@@ -94,7 +94,9 @@ class WalletController extends Controller
     public function director()
     {
         try {
-            return view('corpwalletmanager::director');
+            return view('corpwalletmanager::director', [
+                'buybackAvailable' => app(\CorpWalletManager\Services\BuybackService::class)->isAvailable(),
+            ]);
         } catch (\Exception $e) {
             Log::error('CorpWalletManager director view error: ' . $e->getMessage());
             return redirect()->back()->with('error', 'Unable to load director view. Please check logs.');
@@ -2614,6 +2616,37 @@ class WalletController extends Controller
             ]);
         } catch (\Exception $e) {
             Log::error('personalRatting failed', ['error' => $e->getMessage()]);
+            return response()->json(['available' => false], 500);
+        }
+    }
+
+    /**
+     * My Buyback: what the viewer's characters sold to this corporation's
+     * buyback through Buyback Manager. Covered only where the corporation
+     * runs a programme or has contracts made out to it.
+     */
+    public function personalBuyback(Request $request)
+    {
+        $corporationId = $this->getCorporationId($request);
+
+        try {
+            $service = app(\CorpWalletManager\Services\BuybackService::class);
+            if (! $service->isAvailable()) {
+                return response()->json(['available' => false]);
+            }
+
+            $months = in_array((int) $request->get('months'), [1, 3, 6, 12], true) ? (int) $request->get('months') : 3;
+            $characterIds = $this->viewerOwnedCharacterIds();
+            if (! $corporationId || empty($characterIds) || ! $service->involves((int) $corporationId)) {
+                return response()->json(['available' => true, 'covered' => false, 'months' => $months]);
+            }
+
+            return response()->json(
+                ['available' => true, 'covered' => true]
+                + $service->memberSummary($characterIds, (int) $corporationId, $months)
+            );
+        } catch (\Exception $e) {
+            Log::error('personalBuyback failed', ['error' => $e->getMessage()]);
             return response()->json(['available' => false], 500);
         }
     }

@@ -2,6 +2,7 @@
 
 namespace CorpWalletManager\Services\Ecosystem;
 
+use CorpWalletManager\Services\BuybackService;
 use CorpWalletManager\Services\DiscordRoleResolver;
 use CorpWalletManager\Services\RattingManagerService;
 
@@ -31,6 +32,7 @@ final class PluginStatus
         'manager-core' => ['name' => 'Manager Core', 'role' => self::CRUCIAL, 'ready' => true, 'via' => null],
         'mining-manager' => ['name' => 'Mining Manager', 'role' => self::OPTIONAL, 'ready' => true, 'via' => null],
         'ratting-manager' => ['name' => 'Ratting Manager', 'role' => self::OPTIONAL, 'ready' => true, 'via' => 'manager-core'],
+        'buyback-manager' => ['name' => 'Buyback Manager', 'role' => self::OPTIONAL, 'ready' => true, 'via' => null],
         'hr-manager' => ['name' => 'HR Manager', 'role' => self::OPTIONAL, 'ready' => true, 'via' => 'manager-core'],
         'seat-broadcast' => ['name' => 'SeAT Broadcast', 'role' => self::OPTIONAL, 'ready' => true, 'via' => null],
         'seat-connector' => ['name' => 'SeAT Connector', 'role' => self::OPTIONAL, 'ready' => true, 'via' => null],
@@ -53,6 +55,7 @@ final class PluginStatus
             ['role' => self::CRUCIAL, 'any' => ['manager-core']],
             ['role' => self::OPTIONAL, 'any' => ['hr-manager']],
         ],
+        'bb-buyback' => [['role' => self::OPTIONAL, 'any' => ['buyback-manager']]],
         'role-names' => [['role' => self::OPTIONAL, 'any' => ['seat-broadcast', 'seat-connector', 'warlof-discord']]],
     ];
 
@@ -80,6 +83,8 @@ final class PluginStatus
             'ratting-manager' => class_exists(\RattingManager\RattingManagerServiceProvider::class),
             // The same check My Ratting, the cut check and the drop alerts make.
             'ratting-manager-figures' => app(RattingManagerService::class)->isAvailable(),
+            // The check the Buyback tab, My Buyback and the alerts make.
+            'buyback-manager' => app(BuybackService::class)->isAvailable(),
             // HR reads through Manager Core, where Corp Wallet Manager cannot
             // see who asks, so it goes by HR being installed.
             'hr-manager' => class_exists('HrManager\HrManagerServiceProvider'),

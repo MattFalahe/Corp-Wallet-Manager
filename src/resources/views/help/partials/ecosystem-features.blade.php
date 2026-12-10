@@ -7,6 +7,7 @@
     $mm = $ecosystem['features']['mm-tax'];
     $rm = $ecosystem['features']['rm-ratting'];
     $hr = $ecosystem['features']['hr-figures'];
+    $bb = $ecosystem['features']['bb-buyback'];
     $roleNames = $ecosystem['features']['role-names'];
 @endphp
 <h4 class="eco-heading"><i class="fas fa-project-diagram"></i> With other plugins</h4>
@@ -48,6 +49,19 @@
             <span class="badge badge-success eco-tag">With Manager Core and Ratting Manager</span>
         @else
             <p class="eco-note">Needs {{ $rm['needs'] }}. Until then ratting is counted from the corporation journal alone.</p>
+        @endif
+    </div>
+    <div class="feature-item eco-box eco-{{ $bb['state'] }}{{ $bb['state'] !== 'on' ? ' eco-pulse' : '' }}">
+        @if($bb['banner'])
+            <span class="eco-banner">{{ $bb['banner'] }}</span>
+        @endif
+        <i class="fas fa-hand-holding-usd"></i>
+        <h5>Buyback from Buyback Manager <span class="v3-badge">{{ trans('corpwalletmanager::help.v3_badge') }}</span></h5>
+        <p>The director page's Buyback tab shows what the corporation's buyback paid out each month, how much came from the corporation wallet and how much members paid from their own, who sold, the market value bought against what was paid, and the contracts still open. Members see what they sold in My Buyback, their personal wallet shows buyback contracts as Buyback Sale and Buyback Purchase, and a large-transaction alert on a buyback payout names the contract and the seller.</p>
+        @if($bb['state'] === 'on')
+            <span class="badge badge-success eco-tag">With Buyback Manager</span>
+        @else
+            <p class="eco-note">Needs {{ $bb['needs'] }}. Until then buyback payouts show as plain contract prices.</p>
         @endif
     </div>
     <div class="feature-item eco-box eco-{{ $hr['state'] }}{{ $hr['state'] !== 'on' ? ' eco-pulse' : '' }}">

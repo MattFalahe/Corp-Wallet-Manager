@@ -123,6 +123,10 @@ Route::group([
         ->name('corpwalletmanager.personal-ratting')
         ->middleware('can:corpwalletmanager.member_view');
 
+    Route::get('/api/personal-buyback', 'WalletController@personalBuyback')
+        ->name('corpwalletmanager.personal-buyback')
+        ->middleware('can:corpwalletmanager.member_view');
+
     Route::get('/api/personal-milestones', 'WalletController@personalMilestones')
         ->name('corpwalletmanager.personal-milestones')
         ->middleware('can:corpwalletmanager.member_view');
@@ -236,6 +240,11 @@ Route::group([
 
     Route::get('/api/analytics/planetary-tax-trend', 'AnalyticsController@planetaryTaxTrend')
         ->name('corpwalletmanager.analytics.planetary-tax-trend')
+        ->middleware('can:corpwalletmanager.director_view');
+
+    // Buyback Tab Route
+    Route::get('/api/analytics/buyback', 'AnalyticsController@buyback')
+        ->name('corpwalletmanager.analytics.buyback')
         ->middleware('can:corpwalletmanager.director_view');
 
     Route::post('/reports/generate', 'ReportsController@generate')

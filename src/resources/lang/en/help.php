@@ -159,6 +159,7 @@ return [
     'recent_changes_intro' => 'The changes in this release you will notice without going looking. <a href="https://github.com/MattFalahe/Corp-Wallet-Manager/blob/main/CHANGELOG.md" target="_blank" rel="noopener">The changelog</a> has the complete record.',
     'recent_changes_list' => '<ul>
         <li><strong>Ratting Manager\'s figures.</strong> :new With Ratting Manager 1.0.1 or newer and Manager Core installed, the member page\'s My Contribution tab shows My Ratting, the director\'s Profit Attribution tab checks the corporation\'s cut of ratting against what landed in the corporation journal, and a Member Contribution Drop alert says when the member has gone quiet in Ratting Manager. Only for the corporations Ratting Manager tracks.</li>
+        <li><strong>Buyback Manager\'s contracts.</strong> :new With Buyback Manager installed, the director page has a Buyback tab: what the buyback paid out each month and from which wallet, who sold, the market value bought against what was paid, and the contracts still open. Members see what they sold in My Buyback, the personal wallet shows buyback contracts from now on as Buyback Sale and Buyback Purchase, and a large-transaction alert on a buyback payout names the contract and the seller.</li>
         <li><strong>Ratting and mission income is counted.</strong> Most bounties and missions, and the ESS of pilots SeAT has no character for, never reached the contribution figures, because the journal names the pilot as the second party and that was not read. From this update on they are counted, so Ratting and Mission grow in Top Contributors, Profit Attribution and the member page, and pilots who only rat show up there. Months already counted stay as they were.</li>
         <li><strong>Tax compliance follows Mining Manager\'s bills.</strong> A bill counts once it is paid or past its due date, so a member is no longer marked down the day a bill is raised, and the member page\'s tax card shows what is billed and not due yet. Bills a director deleted, waived or exempted are left out, a bill waived in part counts for what is left to pay, and overdue months in a row no longer read 0 while the newest month\'s bills are still to come. Mining Manager bills a SeAT account on its main, so Top Contributors counts the main\'s bill on the account\'s row even when only an alt paid anything, and a main whose alts do all the paying is checked for tax compliance too.</li>
         <li><strong>Mining tax payments count as Mining Tax.</strong> With Mining Manager installed, a payment whose reason holds one of its tax codes counts as Mining Tax as soon as it arrives. It used to land in Voluntary Donations, because Mining Manager matches payments only every few hours. A donation Mining Manager takes as tax later, assigned by a director or paid ahead, moves to Mining Tax within the hour, for up to 30 days. The member page\'s personal wallet shows these payments as Mining Tax too. Payments already counted stay as they were. :new If you want past months split the same way, <code>corpwalletmanager:recount-mining-tax</code> shows what would change and writes it only with <code>--apply</code>; see <a href="#commands" data-goto="commands">Commands</a>.</li>
@@ -365,7 +366,7 @@ return [
 
     // Director Tabs
     'director_tabs_title' => 'Director View - Tab Guide',
-    'director_tabs_intro' => 'The Director View provides comprehensive financial oversight through a set of specialised tabs: Overview, Analytics, Trends, Performance, Cash Flow, and Reports, plus the analytics tabs Top Contributors, Profit Attribution, Expense Attribution, Alliance Tax, and Planetary Tax. Each tab offers unique insights and tools for managing your corporation\'s finances.',
+    'director_tabs_intro' => 'The Director View provides comprehensive financial oversight through a set of specialised tabs: Overview, Analytics, Trends, Performance, Cash Flow, and Reports, plus the analytics tabs Top Contributors, Profit Attribution, Expense Attribution, Alliance Tax, and Planetary Tax, and Buyback when Buyback Manager is installed. Each tab offers unique insights and tools for managing your corporation\'s finances.',
 
     'purpose' => 'Purpose',
     'features' => 'Features',
@@ -476,6 +477,16 @@ return [
         <li><strong>No setup</strong>: reads the wallet journal and the SDE live, so there is nothing to backfill or schedule.</li>
     </ul>',
     'planetary_tax_tab_best' => 'Spotting which systems and planets drive PI income, tracking import vs export trends, and prioritising POCO placement',
+
+    'buyback_tab_title' => 'Buyback',
+    'buyback_tab_purpose' => 'Shows what the corporation\'s buyback bought through Buyback Manager and what it cost. The tab is there only when Buyback Manager is installed. It counts the contracts of the corporation\'s own buyback and the contracts another corporation\'s buyback makes out to this one.',
+    'buyback_tab_features' => '<ul>
+        <li><strong>Paid out, and from which wallet</strong>: what completed contracts asked, with how much the corporation wallet paid. A member can accept a contract made out to the corporation and pay from their own wallet, so who paid is read from the wallet journals, and Paid From Other Wallets lists those members. A contract that is in no journal SeAT holds counts in Paid Out and is listed under the tiles.</li>
+        <li><strong>Market value bought</strong>: the market value Buyback Manager appraised for what the contracts carried, against what was paid for them.</li>
+        <li><strong>By month and top sellers</strong>: contracts, sellers and ISK each month, and who sold the most.</li>
+        <li><strong>Open contracts</strong>: contracts not yet accepted that have not expired, with what they ask, what they were quoted, and whether Buyback Manager flagged them for review.</li>
+    </ul>',
+    'buyback_tab_best' => 'Seeing what the buyback costs each month, checking it pays fair against the market, and spotting contracts waiting to be accepted',
 
     'data_refresh' => 'Data Refresh',
     'data_refresh_desc' => 'Most tabs refresh automatically every 5 minutes. Manual refresh buttons are available on each tab for immediate updates. The refresh rate can be configured in Settings. Top Contributors / Profit Attribution / Alliance Tax lazy-load on tab open and re-query when the period selector changes.',
