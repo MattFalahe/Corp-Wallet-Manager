@@ -14,8 +14,10 @@ use CorpWalletManager\Models\AlertState;
 use CorpWalletManager\Models\AnomalyState;
 use CorpWalletManager\Models\CharacterContribution;
 use CorpWalletManager\Models\Settings;
+use CorpWalletManager\Services\BuybackService;
 use CorpWalletManager\Services\ContributionService;
 use CorpWalletManager\Services\EntityNameResolver;
+use CorpWalletManager\Services\RattingManagerService;
 use CorpWalletManager\Services\WebhookService;
 use CorpWalletManager\Support\JournalFilters;
 
@@ -25,10 +27,11 @@ use CorpWalletManager\Support\JournalFilters;
  * Four independent passes, each gated by its own threshold setting (0 = off):
  *
  *   - Large transactions: an incremental scan of corporation_wallet_journals
- *     by the monotonic internal_id surrogate key, so every journal row is
- *     considered exactly once with no dedup table. The first run adopts the
- *     current high-water mark without alerting, so enabling the feature
- *     never replays the whole journal history.
+ *     by the monotonic internal_id surrogate key, with no dedup table. Each
+ *     run reads up to the highest id present when it starts, so no row is
+ *     scanned twice and one inserted mid-run waits for the next run. The
+ *     first run adopts the current high-water mark without alerting, so
+ *     enabling the feature never replays the whole journal history.
  *
  *   - Low balance: each corporation's true balance (summed across divisions
  *     from corporation_wallet_balances) is compared against a threshold and
@@ -44,8 +47,7 @@ use CorpWalletManager\Support\JournalFilters;
  *   - Unusual recipient: a corporation_account_withdrawal sent to a
  *     second_party_id that has never received from this corp before (older
  *     than the configured cold-history window) above a threshold. Uses the
- *     same watermark scheme as large_transfer so each journal row is
- *     considered exactly once.
+ *     same watermark scheme as the large-transaction pass.
  *
  * Each detection delivers to subscribed Discord webhooks (works standalone)
  * and, when Manager Core is installed, publishes to its cross-plugin event
@@ -64,6 +66,9 @@ class DetectWalletAlerts implements ShouldQueue
      * @var int
      */
     public $tries = 1;
+
+    /** Unused while $tries is 1; there so raising it never retries straight away. */
+    public $backoff = [60];
 
     /**
      * Maximum large transactions handled in a single run. A larger burst
@@ -115,6 +120,15 @@ class DetectWalletAlerts implements ShouldQueue
      * they have no prior interactions at least a week old.
      */
     private const UNUSUAL_RECIPIENT_COLD_DAYS = 7;
+
+    /**
+     * Ratting Manager's Gone quiet list per corporation, asked once a run
+     * and only for a corporation with a drop to report. Null where it
+     * cannot answer.
+     *
+     * @var array<int, array|null>
+     */
+    private array $goneQuiet = [];
 
     public function tags(): array
     {
@@ -184,12 +198,17 @@ class DetectWalletAlerts implements ShouldQueue
 
         $watermark = (int) $watermark;
 
+        // Read before the rows: a row that lands while alerts are posting
+        // stays above the ceiling for the next run instead of being skipped.
+        $ceiling = (int) (DB::table('corporation_wallet_journals')->max('internal_id') ?? $watermark);
+
         // One extra row tells us whether the batch cap was hit.
         // Internal transfers (corp -> corp between divisions) are excluded
         // because they aren't real outflows; they would otherwise spam
         // large-tx alerts on every division-balance rebalance.
         $rowsQuery = DB::table('corporation_wallet_journals')
             ->where('internal_id', '>', $watermark)
+            ->where('internal_id', '<=', $ceiling)
             ->whereRaw('ABS(amount) >= ?', [$threshold]);
         $rowsQuery = JournalFilters::excludeInternalTransfers($rowsQuery);
 
@@ -206,14 +225,12 @@ class DetectWalletAlerts implements ShouldQueue
         }
 
         // Advance the watermark. When capped, resume right after the last
-        // row handled; otherwise jump to the newest journal row so
-        // sub-threshold rows are not rescanned next run.
+        // row handled; otherwise move to the ceiling so sub-threshold rows
+        // are not rescanned next run.
         if ($capped && $rows->isNotEmpty()) {
             $newWatermark = (int) $rows->last()->internal_id;
         } else {
-            $newWatermark = (int) (DB::table('corporation_wallet_journals')
-                ->where('internal_id', '>', $watermark)
-                ->max('internal_id') ?? $watermark);
+            $newWatermark = max($watermark, $ceiling);
         }
 
         Settings::setSetting(self::WATERMARK_KEY, $newWatermark);
@@ -231,11 +248,12 @@ class DetectWalletAlerts implements ShouldQueue
     {
         $corporationId = (int) $row->corporation_id;
         $corpName = $this->corporationName($corporationId);
+        $buyback = $this->buybackContract($row);
 
         app(WebhookService::class)->dispatchAlert(
             $corporationId,
             'large_transfer',
-            $this->largeTransactionEmbed($row, $corpName)
+            $this->largeTransactionEmbed($row, $corpName, $buyback)
         );
 
         if (class_exists(\ManagerCore\Topics::class)) {
@@ -250,7 +268,30 @@ class DetectWalletAlerts implements ShouldQueue
                 'date'            => (string) $row->date,
                 'description'     => (string) $row->description,
                 'role_id'         => null,
+                // The Buyback Manager contract the row paid, or null.
+                'buyback'         => $buyback,
             ]);
+        }
+    }
+
+    /**
+     * The Buyback Manager contract a journal row paid, with the seller's
+     * name, or null. A failed lookup never stops the alert.
+     */
+    private function buybackContract($row): ?array
+    {
+        try {
+            $contract = app(BuybackService::class)->contractForJournalRow($row);
+            if ($contract === null) {
+                return null;
+            }
+            $names = app(EntityNameResolver::class)->resolve([$contract['seller_id']], true);
+
+            return $contract + ['seller_name' => $names[$contract['seller_id']]['name'] ?? ('Character ' . $contract['seller_id'])];
+        } catch (\Throwable $e) {
+            Log::warning('DetectWalletAlerts: Buyback contract not read', ['transaction_id' => $row->id ?? null, 'error' => $e->getMessage()]);
+
+            return null;
         }
     }
 
@@ -411,10 +452,14 @@ class DetectWalletAlerts implements ShouldQueue
         $names = app(EntityNameResolver::class)->resolve([$characterId], false);
         $characterName = $names[$characterId]['name'] ?? ('Character ' . $characterId);
 
+        // Context only: the alert goes out whatever Ratting Manager says.
+        $goneQuiet = $this->goneQuietList($corporationId);
+        $quietPlayer = $goneQuiet === null ? null : RattingManagerService::goneQuietPlayer($goneQuiet, $characterId);
+
         app(WebhookService::class)->dispatchAlert(
             $corporationId,
             'contribution_drop',
-            $this->contributionDropEmbed($characterName, $characterId, $priorAvg, $recentAvg)
+            $this->contributionDropEmbed($characterName, $characterId, $priorAvg, $recentAvg, $quietPlayer)
         );
 
         if (class_exists(\ManagerCore\Topics::class)) {
@@ -427,8 +472,24 @@ class DetectWalletAlerts implements ShouldQueue
                 'drop_ratio'     => $priorAvg > 0 ? $recentAvg / $priorAvg : 0.0,
                 'detected_at'    => now()->toIso8601String(),
                 'role_id'        => null,
+                // Null when Ratting Manager cannot answer for the corporation.
+                'ratting_gone_quiet' => $goneQuiet === null ? null : $quietPlayer !== null,
+                'ratting_last_tick'  => $quietPlayer['last_tick'] ?? null,
             ]);
         }
+    }
+
+    private function goneQuietList(int $corporationId): ?array
+    {
+        if (! array_key_exists($corporationId, $this->goneQuiet)) {
+            try {
+                $this->goneQuiet[$corporationId] = app(RattingManagerService::class)->corpGoneQuiet($corporationId);
+            } catch (\Throwable $e) {
+                $this->goneQuiet[$corporationId] = null;
+            }
+        }
+
+        return $this->goneQuiet[$corporationId];
     }
 
     // ------------------------------------------------------------------
@@ -466,8 +527,12 @@ class DetectWalletAlerts implements ShouldQueue
 
         $watermark = (int) $watermark;
 
+        // Read before the rows, for the same reason as the large-transaction pass.
+        $ceiling = (int) (DB::table('corporation_wallet_journals')->max('internal_id') ?? $watermark);
+
         $rows = DB::table('corporation_wallet_journals')
             ->where('internal_id', '>', $watermark)
+            ->where('internal_id', '<=', $ceiling)
             ->where('ref_type', 'corporation_account_withdrawal')
             ->where('amount', '<=', -$threshold)
             ->whereNotNull('second_party_id')
@@ -493,9 +558,7 @@ class DetectWalletAlerts implements ShouldQueue
         if ($capped && $rows->isNotEmpty()) {
             $newWatermark = (int) $rows->last()->internal_id;
         } else {
-            $newWatermark = (int) (DB::table('corporation_wallet_journals')
-                ->where('internal_id', '>', $watermark)
-                ->max('internal_id') ?? $watermark);
+            $newWatermark = max($watermark, $ceiling);
         }
 
         Settings::setSetting(self::UNUSUAL_RECIPIENT_WATERMARK_KEY, $newWatermark);
@@ -587,17 +650,30 @@ class DetectWalletAlerts implements ShouldQueue
             ->value('name') ?? ('Corporation ' . $corporationId);
     }
 
-    private function largeTransactionEmbed($row, string $corpName): array
+    private function largeTransactionEmbed($row, string $corpName, ?array $buyback = null): array
     {
         $amount = (float) $row->amount;
         $incoming = $amount >= 0;
 
+        $buybackFields = [];
+        if ($buyback !== null) {
+            $value = 'Contract ' . $buyback['contract_id'] . ' from ' . $buyback['seller_name']
+                . ', ' . $buyback['items'] . ($buyback['items'] === 1 ? ' item' : ' items')
+                . '. Quoted ' . number_format($buyback['quoted'], 2) . ' ISK';
+            if (($buyback['market_value'] ?? 0) > 0) {
+                $value .= ', market value ' . number_format($buyback['market_value'], 2) . ' ISK';
+            }
+            $buybackFields[] = ['name' => 'Buyback', 'value' => $value . '.', 'inline' => false];
+        }
+
         return [
             'title'       => 'Large Wallet Transaction',
-            'description' => 'A transaction on **' . $corpName . '** met the alert threshold.',
+            'description' => $buyback !== null
+                ? 'A Buyback Manager contract paid by **' . $corpName . '** met the alert threshold.'
+                : 'A transaction on **' . $corpName . '** met the alert threshold.',
             'color'       => $incoming ? 3066993 : 15158332, // green / red
             'timestamp'   => now()->toIso8601String(),
-            'fields'      => [
+            'fields'      => array_merge($buybackFields, [
                 [
                     'name'   => $incoming ? 'Amount Received' : 'Amount Spent',
                     'value'  => number_format(abs($amount), 2) . ' ISK',
@@ -618,7 +694,7 @@ class DetectWalletAlerts implements ShouldQueue
                     'value'  => (string) $row->date,
                     'inline' => false,
                 ],
-            ],
+            ]),
             'footer'      => ['text' => 'Corp Wallet Manager'],
         ];
     }
@@ -646,13 +722,13 @@ class DetectWalletAlerts implements ShouldQueue
         ];
     }
 
-    private function contributionDropEmbed(string $characterName, int $characterId, float $priorAvg, float $recentAvg): array
+    private function contributionDropEmbed(string $characterName, int $characterId, float $priorAvg, float $recentAvg, ?array $quietPlayer = null): array
     {
         $dropPct = $priorAvg > 0
             ? max(0.0, (1.0 - ($recentAvg / $priorAvg)) * 100.0)
             : 0.0;
 
-        return [
+        $embed = [
             'title'       => 'Member Contribution Drop',
             'description' => '**' . $characterName . '** (ID ' . $characterId . ') contributions dropped from '
                             . number_format($priorAvg, 2) . ' ISK to '
@@ -678,6 +754,19 @@ class DetectWalletAlerts implements ShouldQueue
             ],
             'footer'      => ['text' => 'Corp Wallet Manager'],
         ];
+
+        if ($quietPlayer !== null) {
+            $lastTick = $quietPlayer['last_tick'] ?? null;
+            $embed['fields'][] = [
+                'name'   => 'Ratting',
+                'value'  => 'On Ratting Manager\'s Gone quiet list'
+                    . ($lastTick ? ', last ratted ' . substr((string) $lastTick, 0, 16) . ' EVE' : '')
+                    . (! empty($quietPlayer['gone']) ? '. Has left the corporation.' : '.'),
+                'inline' => false,
+            ];
+        }
+
+        return $embed;
     }
 
     private function unusualRecipientEmbed($row, string $corpName, string $recipientName, string $recipientType): array

@@ -23,8 +23,9 @@ class AnalyticsController extends Controller
     */
     public function dailyCashFlow(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $days = min(max((int)$request->get('days', 30), 7), 90); // Between 7 and 90 days
         
             $startDate = Carbon::now()->subDays($days);
@@ -146,8 +147,9 @@ class AnalyticsController extends Controller
      */
     public function healthScore(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Get current balance
             $currentBalanceQuery = DB::table('corporation_wallet_balances')
@@ -160,7 +162,7 @@ class AnalyticsController extends Controller
             $currentBalance = (float)($currentBalanceQuery->first()->total ?? 0);
             
             // Get 3-month average balance
-            $threeMonthsAgo = Carbon::now()->subMonths(3)->startOfMonth();
+            $threeMonthsAgo = Carbon::now()->subMonthsNoOverflow(3)->startOfMonth();
             $avgBalanceQuery = MonthlyBalance::where('month', '>=', $threeMonthsAgo->format('Y-m'));
             
             if ($corporationId) {
@@ -170,7 +172,7 @@ class AnalyticsController extends Controller
             $avgBalance = $avgBalanceQuery->avg('balance') ?? 0;
             
             // Get income/expense ratio for last month
-            $lastMonth = Carbon::now()->subMonth()->startOfMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow()->startOfMonth();
             $financialsQuery = DB::table('corporation_wallet_journals')
                 ->whereMonth('date', $lastMonth->month)
                 ->whereYear('date', $lastMonth->year)
@@ -263,8 +265,9 @@ class AnalyticsController extends Controller
      */
     public function burnRate(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Get current balance
             $balanceQuery = DB::table('corporation_wallet_balances')
@@ -348,12 +351,13 @@ class AnalyticsController extends Controller
      */
     public function financialRatios(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Current month data
             $currentMonth = Carbon::now()->startOfMonth();
-            $lastMonth = Carbon::now()->subMonth()->startOfMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow()->startOfMonth();
             
             // Get monthly financials
             $monthlyQuery = DB::table('corporation_wallet_journals')
@@ -466,8 +470,9 @@ class AnalyticsController extends Controller
      */
     public function activityHeatmap(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $days = min(max((int)$request->get('days', 90), 30), 365);
             
             $startDate = Carbon::now()->subDays($days);
@@ -534,8 +539,9 @@ class AnalyticsController extends Controller
      */
     public function bestWorstDays(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $days = 30; // Last 30 days
             
             $startDate = Carbon::now()->subDays($days);
@@ -603,8 +609,9 @@ class AnalyticsController extends Controller
      */
     public function weeklyPatterns(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $weeks = 12; // Last 12 weeks
             
             $startDate = Carbon::now()->subWeeks($weeks)->startOfWeek();
@@ -665,8 +672,9 @@ class AnalyticsController extends Controller
      */
     public function divisionPerformance(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             if (!$corporationId) {
                 // Try to get first available
@@ -771,8 +779,9 @@ class AnalyticsController extends Controller
      */
     public function executiveSummary(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Gather all key metrics
             $healthData = json_decode($this->healthScore($request)->getContent(), true);
@@ -884,12 +893,13 @@ class AnalyticsController extends Controller
      */
     public function lastMonthBalance(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             // Get last month's last day
-            $lastMonth = Carbon::now()->subMonth()->endOfMonth();
-            $lastMonthStart = Carbon::now()->subMonth()->startOfMonth();
+            $lastMonth = Carbon::now()->subMonthNoOverflow()->endOfMonth();
+            $lastMonthStart = Carbon::now()->subMonthNoOverflow()->startOfMonth();
             
             // Get the balance at the end of last month
             $query = DB::table('corporation_wallet_journals')
@@ -941,7 +951,7 @@ class AnalyticsController extends Controller
             return response()->json([
                 'error' => 'Unable to fetch last month balance',
                 'closing_balance' => 0,
-                'month' => Carbon::now()->subMonth()->format('Y-m')
+                'month' => Carbon::now()->subMonthNoOverflow()->format('Y-m')
             ], 500);
         }
     }
@@ -951,8 +961,9 @@ class AnalyticsController extends Controller
      */
     public function divisionDailyCashFlow(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             $divisionId = $request->get('division_id');
             $days = min(max((int)$request->get('days', 30), 7), 90);
             
@@ -1068,8 +1079,9 @@ class AnalyticsController extends Controller
      */
     public function divisionsList(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             
             if (!$corporationId) {
                 $corporationId = DB::table('corporation_wallet_balances')
@@ -1202,8 +1214,9 @@ class AnalyticsController extends Controller
      */
     public function topContributors(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'      => false,
@@ -1263,8 +1276,9 @@ class AnalyticsController extends Controller
      */
     public function contributorMix(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success' => false,
@@ -1326,8 +1340,9 @@ class AnalyticsController extends Controller
      */
     public function profitAttribution(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'     => false,
@@ -1366,6 +1381,38 @@ class AnalyticsController extends Controller
     }
 
     /**
+     * The corporation's cut of ratting as Ratting Manager counts it, against
+     * what the corporation journal holds, over the last 1, 3 and 6 months.
+     * available is false when Manager Core or Ratting Manager is missing, or
+     * Ratting Manager does not track the corporation.
+     */
+    public function rattingManagerCheck(Request $request)
+    {
+        $corporationId = $this->getCorporationId($request);
+
+        try {
+            if (! $corporationId) {
+                return response()->json(['success' => false, 'available' => false, 'message' => 'Corporation not selected.'], 400);
+            }
+
+            $check = app(\CorpWalletManager\Services\RattingManagerService::class)->corpCutCheck((int) $corporationId);
+            if ($check === null) {
+                return response()->json(['success' => true, 'available' => false]);
+            }
+
+            return response()->json([
+                'success'   => true,
+                'available' => true,
+                'as_of'     => $check['as_of'],
+                'windows'   => $check['windows'],
+            ]);
+        } catch (\Exception $e) {
+            Log::error('rattingManagerCheck failed', ['error' => $e->getMessage()]);
+            return response()->json(['success' => false, 'available' => false, 'message' => 'Failed to load the Ratting Manager check.'], 500);
+        }
+    }
+
+    /**
      * Trailing-N-months profit attribution stacked-bar trend for the
      * Director view's Profit Attribution tab. Mirrors the
      * single-period profitAttribution endpoint shape philosophy so
@@ -1376,8 +1423,9 @@ class AnalyticsController extends Controller
      */
     public function profitAttributionTrend(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'    => false,
@@ -1427,8 +1475,9 @@ class AnalyticsController extends Controller
      */
     public function expenseAttribution(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'     => false,
@@ -1474,8 +1523,9 @@ class AnalyticsController extends Controller
      */
     public function expenseAttributionTrend(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'    => false,
@@ -1528,8 +1578,9 @@ class AnalyticsController extends Controller
      */
     public function planetaryTax(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success'   => false,
@@ -1569,6 +1620,36 @@ class AnalyticsController extends Controller
     }
 
     /**
+     * The Buyback tab: what the corporation's buyback bought through Buyback
+     * Manager over the last 1, 3, 6 or 12 months, who paid, and what is open.
+     */
+    public function buyback(Request $request)
+    {
+        $corporationId = $this->getCorporationId($request);
+
+        try {
+            $service = app(\CorpWalletManager\Services\BuybackService::class);
+            if (! $service->isAvailable()) {
+                return response()->json(['success' => true, 'available' => false]);
+            }
+            if (! $corporationId) {
+                return response()->json(['success' => false, 'message' => 'Corporation not selected.'], 400);
+            }
+
+            $months = in_array((int) $request->get('months'), [1, 3, 6, 12], true) ? (int) $request->get('months') : 3;
+
+            return response()->json(
+                ['success' => true, 'available' => true]
+                + $service->corporationSummary((int) $corporationId, $months)
+            );
+        } catch (\Exception $e) {
+            Log::error('buyback failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => 'Failed to load the Buyback figures.'], 500);
+        }
+    }
+
+    /**
      * Import vs export PI customs-tax totals over a trailing day window
      * (30 / 90 / 180 / 365) for the Planetary Tax tab's trend chart. Two
      * series only, so the chart stays readable regardless of how many
@@ -1576,8 +1657,9 @@ class AnalyticsController extends Controller
      */
     public function planetaryTaxTrend(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success' => false,
@@ -1635,8 +1717,9 @@ class AnalyticsController extends Controller
      */
     public function allianceTaxReconciliation(Request $request)
     {
+        $corporationId = $this->getCorporationId($request);
+
         try {
-            $corporationId = $this->getCorporationId($request);
             if (! $corporationId) {
                 return response()->json([
                     'success' => false,

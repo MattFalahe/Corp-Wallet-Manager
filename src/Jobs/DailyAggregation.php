@@ -19,6 +19,7 @@ class DailyAggregation implements ShouldQueue
 
     public $timeout = 300;
     public $tries = 3;
+    public $backoff = [60, 300];
 
     public function tags(): array
     {

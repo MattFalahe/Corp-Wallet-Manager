@@ -25,6 +25,7 @@ class GenerateReport implements ShouldQueue
 
     public $timeout = 300;
     public $tries = 1;
+    public $backoff = [60]; // only used if $tries is raised
 
     protected $corporationId;
     protected $reportType;
@@ -32,8 +33,10 @@ class GenerateReport implements ShouldQueue
     protected $dateTo;
     protected $sections;
     protected $sendToDiscord;
+    /** The Settings schedule that queued this run, so its status shows how the run went. Null for one-off reports. */
+    protected $scheduleId = null;
 
-    public function __construct($corporationId, $reportType, $dateFrom, $dateTo, $sections = [], $sendToDiscord = false)
+    public function __construct($corporationId, $reportType, $dateFrom, $dateTo, $sections = [], $sendToDiscord = false, ?int $scheduleId = null)
     {
         $this->corporationId = $corporationId;
         $this->reportType = $reportType;
@@ -41,6 +44,7 @@ class GenerateReport implements ShouldQueue
         $this->dateTo = $dateTo;
         $this->sections = $sections;
         $this->sendToDiscord = $sendToDiscord;
+        $this->scheduleId = $scheduleId;
     }
 
     public function tags(): array
@@ -119,12 +123,44 @@ class GenerateReport implements ShouldQueue
                 'corporation_id' => $this->corporationId
             ]);
 
+            $this->recordScheduleStatus('ok', null);
+
         } catch (\Exception $e) {
             Log::error('GenerateReport failed', [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
             throw $e;
+        }
+    }
+
+    /**
+     * The queue calls this once the run is given up, a timeout included,
+     * which handle() itself never sees.
+     */
+    public function failed(\Throwable $e): void
+    {
+        $this->recordScheduleStatus('failed', $e->getMessage());
+    }
+
+    private function recordScheduleStatus(string $status, ?string $error): void
+    {
+        if ($this->scheduleId === null) {
+            return;
+        }
+        try {
+            DB::table('corpwalletmanager_report_schedules')
+                ->where('id', $this->scheduleId)
+                ->update([
+                    'last_status' => $status,
+                    'last_error'  => $error === null ? null : mb_substr($error, 0, 1000),
+                    'updated_at'  => now(),
+                ]);
+        } catch (\Throwable $e) {
+            Log::warning('GenerateReport: could not record the schedule status', [
+                'schedule_id' => $this->scheduleId,
+                'error'       => $e->getMessage(),
+            ]);
         }
     }
 
@@ -944,7 +980,7 @@ class GenerateReport implements ShouldQueue
                 'net'      => (float) ($row->net ?? 0),
                 'tx_count' => (int) ($row->tx_count ?? 0),
             ];
-            $cursor->addMonth();
+            $cursor->addMonthNoOverflow();
             $iterations++;
         }
 
@@ -1493,7 +1529,7 @@ class GenerateReport implements ShouldQueue
         $iterations = 0;
         while ($cursor->lte($end) && $iterations < 24) {
             $periods[] = $cursor->format('Y-m');
-            $cursor->addMonth();
+            $cursor->addMonthNoOverflow();
             $iterations++;
         }
         return $periods;

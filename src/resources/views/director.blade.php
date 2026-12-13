@@ -10,12 +10,6 @@
 <div class="corp-wallet-wrapper">
 <div class="row">
     <div class="col-12">
-        @if(session('error'))
-            <div class="alert alert-danger">
-                {{ session('error') }}
-            </div>
-        @endif
-
         <!-- Corporation Selector -->
         <div class="alert alert-info mb-3" id="corp-selector-info">
             <i class="fas fa-info-circle"></i>
@@ -76,6 +70,13 @@
                         <i class="fas fa-globe"></i> Planetary Tax
                     </a>
                 </li>
+                @if($buybackAvailable ?? false)
+                <li class="nav-item">
+                    <a class="nav-link" href="#buyback" data-toggle="tab">
+                        <i class="fas fa-hand-holding-usd"></i> Buyback
+                    </a>
+                </li>
+                @endif
                 <li class="nav-item">
                     <a class="nav-link" href="#alliance-tax" data-toggle="tab">
                         <i class="fas fa-balance-scale"></i> Alliance Tax
@@ -1042,6 +1043,42 @@
                             </div>
                         </div>
                     </div>
+
+                    {{-- Shown only when Ratting Manager, through Manager Core,
+                         tracks the selected corporation. --}}
+                    <div class="card card-dark mt-3" id="cwm-pa-rm-card" style="display:none;">
+                        <div class="card-header">
+                            <h3 class="card-title"><i class="fas fa-crosshairs"></i> Ratting: Expected Cut vs Landed</h3>
+                            <div class="card-tools">
+                                <span class="badge badge-info">Ratting Manager</span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted small mb-2">
+                                Ratting Manager counts the corporation's cut tick by tick, from the corporation
+                                journal and from each pilot's own journal. Expected is that count; Landed is what
+                                the corporation journal holds over the same days. A gap means pilots' journals
+                                show a cut the corporation journal does not have, so check the corporation's
+                                wallet updates in SeAT. Bounties and ESS are shown apart on both sides.
+                            </p>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0" id="cwm-pa-rm-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Window</th>
+                                            <th class="text-right">Pilots</th>
+                                            <th class="text-right">Pilots Received<br><small class="text-muted">Bounties / ESS</small></th>
+                                            <th class="text-right">Expected Cut</th>
+                                            <th class="text-right">Landed Cut<br><small class="text-muted">Bounties / ESS</small></th>
+                                            <th class="text-right">Gap</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                            <small class="text-muted d-block mt-2" id="cwm-pa-rm-note"></small>
+                        </div>
+                    </div>
                 </div>
                 <!-- End Profit Attribution Tab -->
 
@@ -1253,6 +1290,179 @@
                 </div>
                 <!-- End Planetary Tax Tab -->
 
+                @if($buybackAvailable ?? false)
+                <!-- Buyback Tab -->
+                <div class="tab-pane fade" id="buyback" role="tabpanel">
+                    <h4 class="mt-3"><i class="fas fa-hand-holding-usd"></i> Buyback</h4>
+                    <p class="text-muted">
+                        What members sold through Buyback Manager to this corporation's buyback, and to buybacks that make their contracts out to it. Who paid each contract comes from the wallet journals: a member can accept a contract made out to the corporation and pay from their own wallet.
+                    </p>
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label for="cwm-bb-months">Window</label>
+                            <select id="cwm-bb-months" class="form-control">
+                                <option value="1">This month</option>
+                                <option value="3" selected>Last 3 months</option>
+                                <option value="6">Last 6 months</option>
+                                <option value="12">Last 12 months</option>
+                            </select>
+                        </div>
+                        <div class="col-md-8 d-flex align-items-end">
+                            <small class="text-muted" id="cwm-bb-programme"></small>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="info-box mb-2">
+                                <span class="info-box-icon bg-danger"><i class="fas fa-coins"></i></span>
+                                <div class="info-box-content">
+                                    <span class="info-box-text">Paid Out</span>
+                                    <span class="info-box-number" id="cwm-bb-paid">Loading...</span>
+                                    <small id="cwm-bb-paid-sub"></small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="info-box mb-2">
+                                <span class="info-box-icon bg-primary"><i class="fas fa-building"></i></span>
+                                <div class="info-box-content">
+                                    <span class="info-box-text">From the Corporation Wallet</span>
+                                    <span class="info-box-number" id="cwm-bb-wallet">Loading...</span>
+                                    <small id="cwm-bb-wallet-sub"></small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="info-box mb-2">
+                                <span class="info-box-icon bg-success"><i class="fas fa-boxes"></i></span>
+                                <div class="info-box-content">
+                                    <span class="info-box-text">Market Value Bought</span>
+                                    <span class="info-box-number" id="cwm-bb-market">Loading...</span>
+                                    <small id="cwm-bb-market-sub"></small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="info-box mb-2">
+                                <span class="info-box-icon bg-warning"><i class="fas fa-hourglass-half"></i></span>
+                                <div class="info-box-content">
+                                    <span class="info-box-text">Open Contracts</span>
+                                    <span class="info-box-number" id="cwm-bb-open">Loading...</span>
+                                    <small id="cwm-bb-open-sub"></small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-muted small mb-2" id="cwm-bb-unseen" style="display:none;"></p>
+
+                    <div class="card card-dark mt-1">
+                        <div class="card-header">
+                            <h3 class="card-title"><i class="fas fa-calendar-alt"></i> By Month</h3>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0" id="cwm-bb-monthly">
+                                    <thead>
+                                        <tr>
+                                            <th>Month</th>
+                                            <th class="text-right">Contracts</th>
+                                            <th class="text-right">Sellers</th>
+                                            <th class="text-right">Paid Out</th>
+                                            <th class="text-right">From Corp Wallet</th>
+                                            <th class="text-right" title="Market value of what the contracts carried, from their appraisals">Market Value</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr><td colspan="6" class="text-center text-muted">Loading...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-lg-7">
+                            <div class="card card-dark mt-3">
+                                <div class="card-header">
+                                    <h3 class="card-title"><i class="fas fa-user-tag"></i> Top Sellers</h3>
+                                </div>
+                                <div class="card-body p-0">
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-striped mb-0" id="cwm-bb-sellers">
+                                            <thead>
+                                                <tr>
+                                                    <th>Seller</th>
+                                                    <th class="text-right">Contracts</th>
+                                                    <th class="text-right">Paid</th>
+                                                    <th class="text-right">Market Value</th>
+                                                    <th class="text-right" title="What was paid as a share of market value">% of Market</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr><td colspan="5" class="text-center text-muted">Loading...</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-lg-5">
+                            <div class="card card-dark mt-3">
+                                <div class="card-header">
+                                    <h3 class="card-title"><i class="fas fa-wallet"></i> Paid From Other Wallets</h3>
+                                </div>
+                                <div class="card-body p-0">
+                                    <p class="text-muted small px-3 pt-2 mb-1">Contracts a member accepted and paid from their own wallet, or another corporation paid.</p>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-striped mb-0" id="cwm-bb-paid-by">
+                                            <thead>
+                                                <tr>
+                                                    <th>Paid By</th>
+                                                    <th class="text-right">Contracts</th>
+                                                    <th class="text-right">Paid</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr><td colspan="3" class="text-center text-muted">Loading...</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card card-dark mt-3">
+                        <div class="card-header">
+                            <h3 class="card-title"><i class="fas fa-hourglass-half"></i> Open Contracts</h3>
+                            <div class="card-tools"><small class="text-muted">Newest first</small></div>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0" id="cwm-bb-open-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Contract</th>
+                                            <th>Seller</th>
+                                            <th class="text-right">Asked</th>
+                                            <th class="text-right">Quoted</th>
+                                            <th class="text-right">Items</th>
+                                            <th>Issued</th>
+                                            <th>Expires</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr><td colspan="7" class="text-center text-muted">Loading...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- End Buyback Tab -->
+                @endif
+
                 <!-- Alliance Tax Tab -->
                 <div class="tab-pane fade" id="alliance-tax" role="tabpanel">
                     <h4 class="mt-3"><i class="fas fa-balance-scale"></i> Alliance Tax Reconciliation</h4>
@@ -1363,6 +1573,14 @@
 // Verify Chart.js loaded
 if (typeof Chart === 'undefined') {
     console.error('Chart.js failed to load. Assets may not be published correctly.');
+}
+
+// Division names are typed in game by the corporation's directors, so
+// anything the API returns goes through this before it reaches the page.
+function cwmEscape(str) {
+    return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
 }
 
 // Helper function to build URLs - respects current protocol
@@ -1574,7 +1792,7 @@ function loadDivisionBreakdown() {
 
                 html += `
                     <tr>
-                        <td>${div.name}</td>
+                        <td>${cwmEscape(div.name)}</td>
                         <td>${formatISK(div.balance, true)}</td>
                         <td class="${changeClass}">
                             <i class="fas ${changeIcon}"></i> ${formatISK(Math.abs(div.change), true)}
@@ -1806,7 +2024,7 @@ function loadIncomeBreakdown() {
                 const legendDiv = document.getElementById('income-legend');
                 let html = '<small class="text-muted">Top Sources:</small><ul class="list-unstyled mb-0">';
                 data.details.slice(0, 5).forEach((item, index) => {
-                    html += `<li><span style="color: ${colors[index]}">●</span> ${item.label}: ${formatISK(item.value, true)}</li>`;
+                    html += `<li><span style="color: ${colors[index]}">●</span> ${cwmEscape(item.label)}: ${formatISK(item.value, true)}</li>`;
                 });
                 html += '</ul>';
                 legendDiv.innerHTML = html;
@@ -1884,7 +2102,7 @@ function loadExpenseBreakdown() {
                 const legendDiv = document.getElementById('expense-legend');
                 let html = '<small class="text-muted">Top Expenses:</small><ul class="list-unstyled mb-0">';
                 data.details.slice(0, 5).forEach((item, index) => {
-                    html += `<li><span style="color: ${colors[index]}">●</span> ${item.label}: ${formatISK(item.value, true)}</li>`;
+                    html += `<li><span style="color: ${colors[index]}">●</span> ${cwmEscape(item.label)}: ${formatISK(item.value, true)}</li>`;
                 });
                 html += '</ul>';
                 legendDiv.innerHTML = html;
@@ -2446,7 +2664,7 @@ function loadDivisionPerformance() {
 
                 tableHtml += `
                     <tr>
-                        <td>${div.name}</td>
+                        <td>${cwmEscape(div.name)}</td>
                         <td>${formatISK(div.balance, true)}</td>
                         <td class="text-success">${formatISK(div.monthly_income, true)}</td>
                         <td class="text-danger">${formatISK(div.monthly_expense, true)}</td>
@@ -2462,7 +2680,7 @@ function loadDivisionPerformance() {
 
             if (data.summary && data.summary.best_performer) {
                 document.getElementById('top-income-sources').innerHTML = `
-                    <li><strong>Best Performer:</strong> ${data.summary.best_performer.name}</li>
+                    <li><strong>Best Performer:</strong> ${cwmEscape(data.summary.best_performer.name)}</li>
                     <li>ROI: ${data.summary.best_performer.roi}%</li>
                     <li>Net Flow: ${formatISK(data.summary.best_performer.net_flow, true)}</li>
                 `;
@@ -2470,7 +2688,7 @@ function loadDivisionPerformance() {
 
             if (data.summary && data.summary.worst_performer) {
                 document.getElementById('top-expense-categories').innerHTML = `
-                    <li><strong>Worst Performer:</strong> ${data.summary.worst_performer.name}</li>
+                    <li><strong>Worst Performer:</strong> ${cwmEscape(data.summary.worst_performer.name)}</li>
                     <li>ROI: ${data.summary.worst_performer.roi}%</li>
                     <li>Net Flow: ${formatISK(data.summary.worst_performer.net_flow, true)}</li>
                 `;
@@ -2956,7 +3174,7 @@ function loadDivisionsList() {
             
             let html = '<option value="">Select a division...</option>';
             data.divisions.forEach(div => {
-                html += `<option value="${div.id}">${div.name} (${formatISK(div.balance, true)})</option>`;
+                html += `<option value="${div.id}">${cwmEscape(div.name)} (${formatISK(div.balance, true)})</option>`;
             });
             selector.innerHTML = html;
             
@@ -3145,7 +3363,7 @@ function loadDivisionComparisonGrid(divisions) {
             <div class="col-md-4 mb-3">
                 <div class="card">
                     <div class="card-header py-2">
-                        <h6 class="mb-0">${div.name}</h6>
+                        <h6 class="mb-0">${cwmEscape(div.name)}</h6>
                         <small class="text-muted">Balance: ${formatISK(div.balance, true)}</small>
                     </div>
                     <div class="card-body p-2">
@@ -4053,7 +4271,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
                     var rows = '<tr>' +
                         '<td>' + (idx + 1) + '</td>' +
-                        '<td>' + expandBtn + (c.character_name || ('Character ' + c.character_id)) + altsLabel + '</td>' +
+                        '<td>' + expandBtn + cwmEscape(c.character_name || ('Character ' + c.character_id)) + altsLabel + '</td>' +
                         cwmContribBucketCells(c, mm, hasAlliance, true) +
                         '</tr>';
 
@@ -4062,7 +4280,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             var mainTag = alt.is_main ? ' <small class="text-muted">(main)</small>' : '';
                             rows += '<tr class="cwm-contrib-alt-row" data-parent="' + c.character_id + '" style="display:none; background: rgba(255,255,255,0.02);">' +
                                 '<td></td>' +
-                                '<td style="padding-left: 36px; color:#a5b4fc;">&#8627; ' + (alt.character_name || ('Character ' + alt.character_id)) + mainTag + '</td>' +
+                                '<td style="padding-left: 36px; color:#a5b4fc;">&#8627; ' + cwmEscape(alt.character_name || ('Character ' + alt.character_id)) + mainTag + '</td>' +
                                 cwmContribBucketCells(alt, mm, hasAlliance, false) +
                                 '</tr>';
                         });
@@ -4363,7 +4581,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">' + (data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     return;
                 }
                 if (noCfg) noCfg.style.display = data.has_match_rules ? 'none' : '';
@@ -4575,7 +4793,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">' + (data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     cwmDestroyPaChart();
                     if (totalEl) totalEl.textContent = '—';
                     if (priorEl) priorEl.textContent = '—';
@@ -4840,6 +5058,73 @@ document.addEventListener('DOMContentLoaded', function() {
         cwmEnsureTrendChartHeight(canvas, cwmPaTrendChart);
     }
 
+    function cwmLoadRattingCheck() {
+        var card = document.getElementById('cwm-pa-rm-card');
+        var tbody = document.querySelector('#cwm-pa-rm-table tbody');
+        var note = document.getElementById('cwm-pa-rm-note');
+        if (!card || !tbody) return;
+
+        fetch(window.location.origin + '/corp-wallet-manager/api/analytics/ratting-manager-check')
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data || !data.available || !data.windows || data.windows.length === 0) {
+                    card.style.display = 'none';
+                    return;
+                }
+                card.style.display = '';
+                tbody.innerHTML = '';
+
+                data.windows.forEach(function (w) {
+                    var tr = document.createElement('tr');
+                    var cells = [
+                        w.months === 1 ? 'Last month' : 'Last ' + w.months + ' months',
+                        String(w.pilots),
+                        cwmFormatISK(w.pilot_bounty + w.pilot_ess) + '\n' + cwmFormatISK(w.pilot_bounty) + ' / ' + cwmFormatISK(w.pilot_ess),
+                        cwmFormatISK(w.expected_cut),
+                        cwmFormatISK(w.landed_cut) + '\n' + cwmFormatISK(w.landed_bounty) + ' / ' + cwmFormatISK(w.landed_ess),
+                        (w.gap < 0 ? '-' : '') + cwmFormatISK(Math.abs(w.gap)),
+                    ];
+                    cells.forEach(function (text, i) {
+                        var td = document.createElement('td');
+                        if (i > 0) td.className = 'text-right';
+                        var parts = text.split('\n');
+                        td.appendChild(document.createTextNode(parts[0]));
+                        if (parts[1]) {
+                            var small = document.createElement('small');
+                            small.className = 'd-block text-muted';
+                            small.textContent = parts[1];
+                            td.appendChild(small);
+                        }
+                        tr.appendChild(td);
+                    });
+                    // A cut the journal is missing by more than 1% of what
+                    // was expected is worth a look; less is rounding and
+                    // rows still on their way.
+                    if (w.expected_cut > 0 && w.gap / w.expected_cut > 0.01) {
+                        tr.lastChild.classList.add('text-warning');
+                    }
+                    tbody.appendChild(tr);
+                });
+
+                if (note) {
+                    var longest = data.windows[data.windows.length - 1];
+                    var parts = [];
+                    if (longest.estimated > 0) {
+                        parts.push('Pilots Received includes ' + cwmFormatISK(longest.estimated) + ' over the last ' + longest.months +
+                            ' months worked out from the corporation\'s cut, for pilots SeAT has no wallet token for.');
+                    }
+                    if (data.as_of) {
+                        parts.push('Ratting Manager last imported ' + String(data.as_of).substring(0, 16) + ' EVE; the journal is read up to then.');
+                    }
+                    note.textContent = parts.join(' ');
+                }
+            })
+            .catch(function (err) {
+                console.error('Error loading the Ratting Manager check:', err);
+                card.style.display = 'none';
+            });
+    }
+
     $(document).on('shown.bs.tab', 'a[href="#profit-attribution"]', function () {
         if (!cwmPaPeriodsLoaded) {
             cwmInitPaPeriods();
@@ -4851,6 +5136,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var trendSel = document.getElementById('cwm-pa-trend-months');
         var months = trendSel ? (parseInt(trendSel.value, 10) || 12) : 12;
         cwmLoadProfitAttributionTrend(months);
+        cwmLoadRattingCheck();
 
         // Re-fit the trend canvas when the tab becomes visible. If the chart
         // was first rendered while the tab was hidden, the wrapper had
@@ -4978,7 +5264,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">' + (data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     cwmDestroyEaChart();
                     if (totalEl) totalEl.textContent = '—';
                     if (priorEl) priorEl.textContent = '—';
@@ -5253,12 +5539,6 @@ document.addEventListener('DOMContentLoaded', function() {
         return n.toFixed(2) + ' ISK';
     }
 
-    function cwmEscape(str) {
-        return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
-
     function cwmFmtSec(sec) {
         if (sec === null || sec === undefined) return '—';
         return (+sec).toFixed(1);
@@ -5318,7 +5598,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">' + (data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     if (totalEl) totalEl.textContent = '—';
                     if (importEl) importEl.textContent = '—';
                     if (exportEl) exportEl.textContent = '—';
@@ -5490,6 +5770,115 @@ document.addEventListener('DOMContentLoaded', function() {
         var daysSel = document.getElementById('cwm-pt-trend-days');
         cwmLoadPlanetaryTaxTrend(daysSel ? (parseInt(daysSel.value, 10) || 90) : 90);
         if (cwmPtTrendChart) cwmEnsurePtTrendHeight(document.getElementById('cwm-pt-trend-chart'), cwmPtTrendChart);
+    });
+})();
+
+// Buyback tab
+(function () {
+    if (!document.getElementById('buyback')) return;
+
+    function isk(v) { return formatISK(Number(v || 0), true); }
+    function set(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
+    function rows(tableId, html, cols, empty) {
+        var tbody = document.querySelector('#' + tableId + ' tbody');
+        if (tbody) tbody.innerHTML = html || '<tr><td colspan="' + cols + '" class="text-center text-muted">' + empty + '</td></tr>';
+    }
+    function pct(v) { return v === null || v === undefined ? '-' : Number(v).toFixed(1) + '%'; }
+
+    var targets = { my_corp: 'made out to the corporation', corp: 'made out to another corporation', player: 'made out to a character' };
+
+    function load() {
+        var sel = document.getElementById('cwm-bb-months');
+        var months = sel ? sel.value : '3';
+        ['cwm-bb-paid', 'cwm-bb-wallet', 'cwm-bb-market', 'cwm-bb-open'].forEach(function (id) { set(id, 'Loading...'); });
+
+        fetch(buildUrl(addCorpParam('/corp-wallet-manager/api/analytics/buyback?months=' + encodeURIComponent(months))))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.success || !data.available) {
+                    var msg = cwmEscape(data.message || 'Buyback Manager is not installed.');
+                    ['cwm-bb-paid', 'cwm-bb-wallet', 'cwm-bb-market', 'cwm-bb-open'].forEach(function (id) { set(id, '-'); });
+                    rows('cwm-bb-monthly', '', 6, msg);
+                    rows('cwm-bb-sellers', '', 5, msg);
+                    rows('cwm-bb-paid-by', '', 3, msg);
+                    rows('cwm-bb-open-table', '', 7, msg);
+                    return;
+                }
+
+                var p = data.programme;
+                set('cwm-bb-programme', p
+                    ? 'This corporation runs a buyback, ' + (p.enabled ? 'switched on' : 'switched off') + ', with contracts ' + (targets[p.target_type] || 'made out to the corporation') + '.'
+                    : 'This corporation runs no buyback of its own. These are contracts made out to it from another corporation\'s buyback.');
+
+                var t = data.totals;
+                set('cwm-bb-paid', isk(t.paid));
+                set('cwm-bb-paid-sub', t.contracts + (t.contracts === 1 ? ' contract, ' : ' contracts, ') + t.sellers + (t.sellers === 1 ? ' seller' : ' sellers'));
+                set('cwm-bb-wallet', isk(t.paid_wallet));
+                var other = (t.paid_characters || 0) + (t.paid_other_corporations || 0);
+                set('cwm-bb-wallet-sub', other > 0 ? isk(other) + ' from other wallets' : '');
+                set('cwm-bb-market', t.market_value > 0 ? isk(t.market_value) : '-');
+                set('cwm-bb-market-sub', t.rate !== null ? 'Paid ' + pct(t.rate) + ' of market value' : 'No appraisal to compare with');
+                set('cwm-bb-open', String(data.open.count));
+                set('cwm-bb-open-sub', data.open.count > 0 ? isk(data.open.asked) + ' asked' : '');
+
+                var unseen = document.getElementById('cwm-bb-unseen');
+                if (unseen) {
+                    if (t.unseen_contracts > 0) {
+                        unseen.textContent = isk(t.unseen) + ' on ' + t.unseen_contracts + (t.unseen_contracts === 1 ? ' contract is' : ' contracts are')
+                            + ' in no wallet journal SeAT holds, so who paid is not known. Paid Out counts them; From the Corporation Wallet does not.';
+                        unseen.style.display = '';
+                    } else {
+                        unseen.style.display = 'none';
+                    }
+                }
+
+                rows('cwm-bb-monthly', data.monthly.slice().reverse().map(function (m) {
+                    return '<tr><td>' + cwmEscape(m.month) + '</td>'
+                        + '<td class="text-right">' + m.contracts + '</td>'
+                        + '<td class="text-right">' + m.sellers + '</td>'
+                        + '<td class="text-right">' + isk(m.paid) + '</td>'
+                        + '<td class="text-right">' + isk(m.paid_wallet) + '</td>'
+                        + '<td class="text-right">' + (m.market_value > 0 ? isk(m.market_value) : '-') + '</td></tr>';
+                }).join(''), 6, 'Nothing bought in this window.');
+
+                rows('cwm-bb-sellers', data.sellers.map(function (s) {
+                    return '<tr><td>' + cwmEscape(s.name) + '</td>'
+                        + '<td class="text-right">' + s.contracts + '</td>'
+                        + '<td class="text-right">' + isk(s.paid) + '</td>'
+                        + '<td class="text-right">' + (s.market_value > 0 ? isk(s.market_value) : '-') + '</td>'
+                        + '<td class="text-right">' + pct(s.rate) + '</td></tr>';
+                }).join(''), 5, 'Nothing bought in this window.');
+
+                rows('cwm-bb-paid-by', data.paid_by.map(function (p) {
+                    return '<tr><td>' + cwmEscape(p.name) + (p.type === 'corporation' ? ' <span class="badge badge-secondary">Corporation</span>' : '') + '</td>'
+                        + '<td class="text-right">' + p.contracts + '</td>'
+                        + '<td class="text-right">' + isk(p.paid) + '</td></tr>';
+                }).join(''), 3, 'Every contract seen was paid from the corporation wallet.');
+
+                rows('cwm-bb-open-table', data.open.contracts.map(function (c) {
+                    return '<tr><td>' + c.contract_id + (c.flagged ? ' <span class="badge badge-warning" title="Buyback Manager flagged it for review">Flagged</span>' : '') + '</td>'
+                        + '<td>' + cwmEscape(c.seller) + '</td>'
+                        + '<td class="text-right">' + isk(c.asked) + '</td>'
+                        + '<td class="text-right">' + isk(c.quoted) + '</td>'
+                        + '<td class="text-right">' + c.items + '</td>'
+                        + '<td>' + cwmEscape(c.issued || '-') + '</td>'
+                        + '<td>' + cwmEscape(c.expires || '-') + '</td></tr>';
+                }).join(''), 7, 'No open contracts.');
+            })
+            .catch(function (err) {
+                console.error('Error loading Buyback:', err);
+                rows('cwm-bb-monthly', '', 6, 'Failed to load.');
+            });
+    }
+
+    var bound = false;
+    $(document).on('shown.bs.tab', 'a[href="#buyback"]', function () {
+        if (!bound) {
+            bound = true;
+            var sel = document.getElementById('cwm-bb-months');
+            if (sel) sel.addEventListener('change', load);
+        }
+        load();
     });
 })();
 

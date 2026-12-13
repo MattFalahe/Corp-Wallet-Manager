@@ -10,12 +10,6 @@
 <div class="corp-wallet-wrapper">
 <div class="row">
     <div class="col-12">
-        @if(session('error'))
-            <div class="alert alert-danger">
-                <i class="fas fa-times"></i> {{ session('error') }}
-            </div>
-        @endif
-
         <!-- Corporation Info -->
         <div class="alert alert-info mb-3">
             <i class="fas fa-info-circle"></i> 
@@ -67,6 +61,13 @@
         {{-- ============================================================ --}}
         <div class="tab-pane fade show active" id="mv-corp-wallet"
              role="tabpanel" aria-labelledby="mv-corp-wallet-tab">
+
+        @if(!empty($settings['member_delay_label']))
+        <div class="alert alert-secondary mb-3">
+            <i class="fas fa-clock"></i>
+            The figures on this tab run {{ $settings['member_delay_label'] }} behind. Your own figures on the other tabs are up to date.
+        </div>
+        @endif
 
         <!-- Health Status Cards Row -->
         <div class="row" id="health-section">
@@ -517,7 +518,7 @@
                             <i class="fas fa-spinner fa-spin"></i> Loading compliance...
                         </div>
                         <div id="mm-compliance-empty" style="display:none;">
-                            <p class="text-muted mb-0">No mining tax owed this month.</p>
+                            <p class="text-muted mb-0" id="mm-compliance-empty-text">No mining tax owed this month.</p>
                         </div>
                         <div id="mm-compliance-body" style="display:none;">
                             <div class="progress" style="height: 28px;">
@@ -571,6 +572,128 @@
                                 <span class="text-muted">Loading...</span>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- My Ratting. Stays hidden unless Ratting Manager, through
+             Manager Core, answers for this member in the selected
+             corporation. --}}
+        <div class="row" id="personal-ratting-section" style="display:none;">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">
+                            <i class="fas fa-crosshairs"></i> My Ratting
+                        </h3>
+                        <div class="card-tools d-flex align-items-center" style="gap: 8px;">
+                            <span class="badge badge-info">Ratting Manager</span>
+                            <select id="personal-ratting-months" class="form-control form-control-sm"
+                                    style="width: auto; display: inline-block;" aria-label="Ratting window">
+                                <option value="1">Last month</option>
+                                <option value="3" selected>Last 3 months</option>
+                                <option value="6">Last 6 months</option>
+                                <option value="12">Last 12 months</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted text-center mb-0" id="personal-ratting-empty" style="display:none;">
+                            No ratting in this window.
+                        </p>
+                        <div class="row text-center" id="personal-ratting-body">
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-received">-</h5>
+                                    <span class="description-text">RECEIVED</span>
+                                    <small class="d-block text-muted" id="personal-ratting-split"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-cut">-</h5>
+                                    <span class="description-text">CORP'S CUT</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-time">-</h5>
+                                    <span class="description-text">TIME RATTING</span>
+                                    <small class="d-block text-muted" id="personal-ratting-days"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-rate">-</h5>
+                                    <span class="description-text">ISK PER HOUR</span>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-ratting-last">-</h5>
+                                    <span class="description-text">LAST RATTED</span>
+                                </div>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block mt-2" id="personal-ratting-note"></small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- My Buyback. Stays hidden unless Buyback Manager is installed and
+             the selected corporation runs a buyback or has contracts made
+             out to it. --}}
+        <div class="row" id="personal-buyback-section" style="display:none;">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">
+                            <i class="fas fa-hand-holding-usd"></i> My Buyback
+                        </h3>
+                        <div class="card-tools d-flex align-items-center" style="gap: 8px;">
+                            <span class="badge badge-info">Buyback Manager</span>
+                            <select id="personal-buyback-months" class="form-control form-control-sm"
+                                    style="width: auto; display: inline-block;" aria-label="Buyback window">
+                                <option value="1">This month</option>
+                                <option value="3" selected>Last 3 months</option>
+                                <option value="6">Last 6 months</option>
+                                <option value="12">Last 12 months</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center">
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-buyback-received">-</h5>
+                                    <span class="description-text">RECEIVED</span>
+                                    <small class="d-block text-muted" id="personal-buyback-contracts"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-buyback-market">-</h5>
+                                    <span class="description-text">MARKET VALUE</span>
+                                    <small class="d-block text-muted" id="personal-buyback-rate"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-buyback-open">-</h5>
+                                    <span class="description-text">OPEN CONTRACTS</span>
+                                    <small class="d-block text-muted" id="personal-buyback-open-asked"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md">
+                                <div class="description-block">
+                                    <h5 class="description-header" id="personal-buyback-last">-</h5>
+                                    <span class="description-text">LAST SALE</span>
+                                </div>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block mt-2">What your characters sold to this corporation's buyback through Buyback Manager. Received is what each completed contract asked.</small>
                     </div>
                 </div>
             </div>
@@ -1087,7 +1210,10 @@ function loadPerformanceScore() {
         .then(data => {
             const current = data.current_month.balance;
             const last = data.last_month.balance;
-            const performance = last > 0 ? ((current - last) / last * 100) : 0;
+            // The server leaves the amounts out when they are hidden from members.
+            const performance = (current === null || last === null)
+                ? (data.change.percent || 0)
+                : (last > 0 ? ((current - last) / last * 100) : 0);
             
             const scoreEl = document.getElementById('performance-score');
             const compEl = document.getElementById('performance-comparison');
@@ -1195,8 +1321,8 @@ function loadBalanceTrendChart(months = 6) {
             if (!config.showBalance) {
                 const max = Math.max(...displayData);
                 const min = Math.min(...displayData);
-                displayData = displayData.map(val => 
-                    ((val - min) / (max - min)) * 100
+                displayData = displayData.map(val =>
+                    max > min ? ((val - min) / (max - min)) * 100 : 50
                 );
             }
             
@@ -2021,6 +2147,15 @@ function loadPersonalMmCompliance() {
             const compliance = data.compliance_pct;
 
             if (owed <= 0) {
+                // A bill counts once it is paid or past due, so one still open
+                // reads as not due yet rather than as nothing owed.
+                const notYetDue = parseFloat(data.amount_not_yet_due || 0);
+                const emptyText = document.getElementById('mm-compliance-empty-text');
+                if (emptyText) {
+                    emptyText.textContent = notYetDue > 0
+                        ? 'Nothing overdue this month. ' + formatISK(notYetDue, true) + ' is billed and not due yet.'
+                        : 'No mining tax owed this month.';
+                }
                 if (empty) empty.style.display = '';
                 if (body) body.style.display = 'none';
                 return;
@@ -2478,6 +2613,97 @@ function loadMyContributionTab(force) {
     loadPersonalContribution(force);
     loadPersonalMmCompliance();
     loadPersonalMilestones();
+    loadPersonalRatting();
+    loadPersonalBuyback();
+}
+
+function loadPersonalBuyback() {
+    const section = document.getElementById('personal-buyback-section');
+    const sel = document.getElementById('personal-buyback-months');
+    if (!section) return;
+    if (sel && sel.dataset.bound !== '1') {
+        sel.dataset.bound = '1';
+        sel.addEventListener('change', loadPersonalBuyback);
+    }
+    const months = sel ? sel.value : '3';
+    fetch(buildUrl(addCorpParam('/corp-wallet-manager/api/personal-buyback?months=' + encodeURIComponent(months))))
+        .then(r => r.json())
+        .then(data => {
+            if (!data || !data.available || !data.covered) {
+                section.style.display = 'none';
+                return;
+            }
+            section.style.display = '';
+
+            const set = (id, text) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = text;
+            };
+            const n = data.contracts || 0;
+            set('personal-buyback-received', formatISK(data.received || 0, true));
+            set('personal-buyback-contracts', n + (n === 1 ? ' contract' : ' contracts'));
+            set('personal-buyback-market', (data.market_value || 0) > 0 ? formatISK(data.market_value, true) : '-');
+            set('personal-buyback-rate', data.rate !== null && data.rate !== undefined ? 'Paid ' + Number(data.rate).toFixed(1) + '% of it' : '');
+            const open = data.open_count || 0;
+            set('personal-buyback-open', String(open));
+            set('personal-buyback-open-asked', open > 0 ? formatISK(data.open_asked || 0, true) + ' asked' : '');
+            set('personal-buyback-last', data.last_sale ? String(data.last_sale) + ' EVE' : '-');
+        })
+        .catch(err => {
+            console.error('Error loading buyback:', err);
+            section.style.display = 'none';
+        });
+}
+
+function loadPersonalRatting() {
+    const section = document.getElementById('personal-ratting-section');
+    const sel = document.getElementById('personal-ratting-months');
+    if (!section) return;
+    if (sel && sel.dataset.bound !== '1') {
+        sel.dataset.bound = '1';
+        sel.addEventListener('change', loadPersonalRatting);
+    }
+    const months = sel ? sel.value : '3';
+    fetch(buildUrl(addCorpParam('/corp-wallet-manager/api/personal-ratting?months=' + encodeURIComponent(months))))
+        .then(r => r.json())
+        .then(data => {
+            if (!data || !data.available || !data.covered) {
+                section.style.display = 'none';
+                return;
+            }
+            section.style.display = '';
+
+            const set = (id, text) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = text;
+            };
+            const empty = document.getElementById('personal-ratting-empty');
+            const body = document.getElementById('personal-ratting-body');
+            const ratted = (data.received || 0) + (data.corp_tax || 0) > 0;
+            if (empty) empty.style.display = ratted ? 'none' : '';
+            if (body) body.style.display = ratted ? '' : 'none';
+
+            set('personal-ratting-received', formatISK(data.received || 0, true));
+            set('personal-ratting-split', 'Bounties ' + formatISK(data.bounty || 0, true) + ' / ESS ' + formatISK(data.ess || 0, true));
+            set('personal-ratting-cut', formatISK(data.corp_tax || 0, true));
+            const minutes = data.minutes || 0;
+            set('personal-ratting-time', Math.floor(minutes / 60) + 'h ' + String(minutes % 60).padStart(2, '0') + 'm');
+            const days = data.active_days || 0;
+            set('personal-ratting-days', days + (days === 1 ? ' day' : ' days'));
+            set('personal-ratting-rate', minutes > 0 ? formatISK(data.isk_per_hour || 0, true) : '-');
+            set('personal-ratting-last', data.last_tick ? String(data.last_tick).substring(0, 16) + ' EVE' : '-');
+
+            const notes = [];
+            if ((data.estimated || 0) > 0) {
+                notes.push(formatISK(data.estimated, true) + ' of what you received is worked out from the corporation\'s cut, for characters SeAT has no wallet token for.');
+            }
+            notes.push('Figures from Ratting Manager' + (data.as_of ? ', updated ' + String(data.as_of).substring(0, 16) + ' EVE' : '') + '.');
+            set('personal-ratting-note', notes.join(' '));
+        })
+        .catch(err => {
+            console.error('Error loading ratting:', err);
+            section.style.display = 'none';
+        });
 }
 
 function loadPersonalWalletTab(force) {

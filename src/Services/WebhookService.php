@@ -153,9 +153,21 @@ class WebhookService
      */
     public function sendOneEmbed(Webhook $webhook, array $embed): void
     {
+        if ($webhook->urlLost()) {
+            $webhook->recordFailure(Webhook::URL_LOST_MESSAGE);
+
+            throw new \RuntimeException(Webhook::URL_LOST_MESSAGE);
+        }
+
         // Single attempt - a test should give immediate feedback rather
         // than block the operator behind retries.
-        $response = $this->postWithRetry($webhook->webhook_url, $this->buildPayload($webhook, [$embed]), 1);
+        try {
+            $response = $this->postWithRetry($webhook->webhook_url, $this->buildPayload($webhook, [$embed]), 1);
+        } catch (\Throwable $e) {
+            // The caller shows the reason on the page. The original is left
+            // off, since its message still holds the token.
+            throw new \RuntimeException($webhook->withoutToken($e->getMessage()));
+        }
 
         if (! $response->successful() && $response->status() !== 204) {
             $webhook->recordFailure('HTTP ' . $response->status());
@@ -171,6 +183,15 @@ class WebhookService
      */
     private function send(Webhook $webhook, array $payload, int $maxAttempts = 3): bool
     {
+        if ($webhook->urlLost()) {
+            $webhook->recordFailure(Webhook::URL_LOST_MESSAGE);
+            Log::warning('[Corp Wallet Manager] Webhook URL could not be decrypted, nothing sent', [
+                'webhook_id' => $webhook->id,
+            ]);
+
+            return false;
+        }
+
         try {
             $response = $this->postWithRetry($webhook->webhook_url, $payload, $maxAttempts);
 
@@ -188,10 +209,11 @@ class WebhookService
 
             return false;
         } catch (\Throwable $e) {
-            $webhook->recordFailure($e->getMessage());
+            $error = $webhook->withoutToken($e->getMessage());
+            $webhook->recordFailure($error);
             Log::warning('[Corp Wallet Manager] Webhook delivery threw', [
                 'webhook_id' => $webhook->id,
-                'error'      => $e->getMessage(),
+                'error'      => $error,
             ]);
 
             return false;

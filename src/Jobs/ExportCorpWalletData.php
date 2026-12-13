@@ -2,6 +2,7 @@
 
 namespace CorpWalletManager\Jobs;
 
+use Carbon\Carbon;
 use CorpWalletManager\Models\DataExport;
 use CorpWalletManager\Services\DataExportService;
 use Illuminate\Bus\Queueable;
@@ -29,11 +30,14 @@ class ExportCorpWalletData implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    /** Wide timeout: very large date ranges on busy corps can take a while. */
-    public $timeout = 1800;
+    /** As wide as the queue's 960s retry_after allows, past which another worker would start the same export. */
+    public $timeout = 900;
 
     /** No retry: the service writes status=failed + error on its own. */
     public $tries = 1;
+
+    /** Unused while $tries is 1; there so raising it never retries straight away. */
+    public $backoff = [60];
 
     private int $exportId;
 
@@ -61,5 +65,22 @@ class ExportCorpWalletData implements ShouldQueue
         ]);
 
         $service->generate($export);
+    }
+
+    /**
+     * A run stopped by the timeout never reaches the service's own catch, so
+     * without this the row would show as processing for good.
+     */
+    public function failed(\Throwable $e): void
+    {
+        $export = DataExport::find($this->exportId);
+        if (! $export || ! in_array($export->status, ['pending', 'processing'], true)) {
+            return;
+        }
+
+        $export->status = 'failed';
+        $export->error = mb_substr($e->getMessage(), 0, 2000);
+        $export->completed_at = Carbon::now();
+        $export->save();
     }
 }

@@ -76,6 +76,8 @@ class DiagnosticController extends Controller
         'corpwalletmanager_report_schedules',
         'corpwalletmanager_personal_wallet_aggregates',
         'corpwalletmanager_data_exports',
+        // v3.0.3 additions
+        'corpwalletmanager_donation_rechecks',
     ];
 
     /**
@@ -540,12 +542,27 @@ class DiagnosticController extends Controller
             return $this->result('warn', 'Webhook URL format', 'Table missing');
         }
 
-        $bad = Webhook::query()
-            ->where('webhook_url', 'NOT REGEXP', '^https://(discord|discordapp)\\.com/api/webhooks/')
-            ->count();
+        // URLs are stored encrypted, so each is read through the model.
+        $lost = 0;
+        $bad = 0;
+        foreach (Webhook::all() as $webhook) {
+            if ($webhook->urlLost()) {
+                $lost++;
+            } elseif (! preg_match('#^https://(discord|discordapp)\.com/api/webhooks/#i', $webhook->webhook_url)) {
+                $bad++;
+            }
+        }
 
+        $problems = [];
+        if ($lost > 0) {
+            $problems[] = "{$lost} webhook(s) have a URL that could not be decrypted, because SeAT's APP_KEY has changed or this database came from another server. Nothing is sent to them until the URL is entered again in Settings";
+        }
         if ($bad > 0) {
-            return $this->result('warn', 'Webhook URL format', "{$bad} webhook(s) have a URL that does not look like a Discord webhook endpoint");
+            $problems[] = "{$bad} webhook(s) have a URL that does not look like a Discord webhook endpoint";
+        }
+
+        if ($problems !== []) {
+            return $this->result('warn', 'Webhook URL format', implode('. ', $problems));
         }
         return $this->result('pass', 'Webhook URL format', 'All webhook URLs match the Discord endpoint pattern');
     }
@@ -967,7 +984,9 @@ class DiagnosticController extends Controller
         // Mining Manager - source of mining_taxes.transaction_id for the
         // tax-vs-voluntary split on player_donation classification.
         if (class_exists(\MiningManager\Models\MiningTax::class)) {
-            $checks[] = $this->result('info', 'Mining Manager', 'Detected - donation entries are split tax_payment vs donation_voluntary via MM transaction linkage');
+            $awaiting = app(ContributionService::class)->donationsAwaitingMm();
+            $checks[] = $this->result('info', 'Mining Manager', 'Detected - a donation counts as tax_payment when Mining Manager took it as tax or its reason or description holds one of MM\'s tax codes'
+                . ($awaiting === null ? '' : '. ' . number_format($awaiting) . ' voluntary donation(s) from the last 30 days are rechecked hourly and move to tax_payment if Mining Manager takes them'));
         } else {
             $checks[] = $this->result('info', 'Mining Manager', 'Not installed - all donations land in donation_voluntary');
         }
@@ -979,6 +998,16 @@ class DiagnosticController extends Controller
             $checks[] = $this->result('info', 'HR Manager', 'Detected - contribution.* capabilities are consumed for member assessment');
         } else {
             $checks[] = $this->result('info', 'HR Manager', 'Not installed - contribution capabilities are still registered, just unused');
+        }
+
+        // Ratting Manager - read through Manager Core's bridge, found the
+        // same way the pages find it.
+        if (app(\CorpWalletManager\Services\RattingManagerService::class)->isAvailable()) {
+            $checks[] = $this->result('info', 'Ratting Manager', 'Detected through Manager Core - My Ratting, Expected Cut vs Landed and Gone quiet context show for the corporations it tracks');
+        } elseif (class_exists(\RattingManager\RattingManagerServiceProvider::class)) {
+            $checks[] = $this->result('warn', 'Ratting Manager', 'Installed, but its figures cannot be read - that needs Manager Core and Ratting Manager 1.0.1 or newer');
+        } else {
+            $checks[] = $this->result('info', 'Ratting Manager', 'Not installed');
         }
 
         // Structure Manager - CWM does not consume SM today, but this
@@ -1252,7 +1281,7 @@ class DiagnosticController extends Controller
         $service = app(ContributionService::class);
         $isInternalTransfer = \CorpWalletManager\Support\JournalFilters::isInternalTransfer($row);
         $classification = $service->classify($row);
-        $taxCode = $service->extractTaxCode($row->description ?? null);
+        $taxCode = $service->paymentTaxCode($row);
 
         $largeThreshold = (float) Settings::getIntegerSetting('alert_large_transaction_threshold', 0);
         // Internal transfers are skipped by the large-tx scan, so reflect
@@ -1308,11 +1337,14 @@ class DiagnosticController extends Controller
         // alliance_infos -> universe_names -> ESI). Lets operators
         // tracing a journal entry see "Mercurialis Inc. [98692850]"
         // instead of a bare snowflake when investigating attribution.
+        $buyback = app(\CorpWalletManager\Services\BuybackService::class)->contractForJournalRow($row);
+
         $partyIds = array_values(array_filter([
             (int) ($row->corporation_id ?? 0),
             (int) ($row->first_party_id ?? 0),
             (int) ($row->second_party_id ?? 0),
             $classification ? (int) $classification['character_id'] : 0,
+            $buyback ? $buyback['seller_id'] : 0,
         ]));
         $partyNames = empty($partyIds)
             ? []
@@ -1332,6 +1364,18 @@ class DiagnosticController extends Controller
             'matching_webhooks'     => $matchingWebhooks,
             'published_events'      => $publishedEvents,
             'party_names'           => $partyNames,
+            // The Buyback Manager contract this row paid, which the
+            // large-transaction alert names.
+            'buyback'               => $buyback,
+            // Rows the scan passed before 3.0.3 keep how they were counted:
+            // bounty, ESS and mission rows with the second party unread,
+            // donations with a tax code looked for in the description only,
+            // unless an operator recounted the donations' month.
+            'pre_303'               => $service->readBefore303($row) && (in_array($row->ref_type ?? null, [
+                    'bounty_prizes', 'bounty_prize', 'bounty_prize_corporation_tax', 'ess_escrow_transfer',
+                    'agent_mission_reward', 'agent_mission_time_bonus_reward',
+                    'agent_mission_reward_corporation_tax', 'agent_mission_time_bonus_reward_corporation_tax',
+                ], true) || (($row->ref_type ?? null) === 'player_donation' && $service->isMmInstalled() && ! $service->taxRecounted($row))),
         ];
     }
 
@@ -1347,9 +1391,9 @@ class DiagnosticController extends Controller
      * month at once.
      *
      * When MM is installed, donations split into tax_payment vs
-     * donation_voluntary based on whether the description contains a
-     * recognised tax-code marker. A row that lands in
-     * donation_voluntary while the description LOOKS like it should
+     * donation_voluntary based on whether MM took the payment or its
+     * reason or description holds a recognised tax code. A row that lands in
+     * donation_voluntary while the text LOOKS like it should
      * be a tax payment (mentions "tax", "mining", etc.) is the
      * typical false-classify case — the audit highlights these so
      * the operator can spot a member who's tagging incorrectly or a
@@ -1426,7 +1470,7 @@ class DiagnosticController extends Controller
 
         foreach ($rows as $row) {
             $classification = $service->classify($row);
-            $taxCode = $service->extractTaxCode($row->description ?? null);
+            $taxCode = $service->paymentTaxCode($row);
             $mmLinked = $mmInstalled && $service->isMmTaxPayment((int) $row->id);
             $bucket = $classification['bucket'] ?? null;
             $amount = (float) $row->amount;
@@ -1434,7 +1478,7 @@ class DiagnosticController extends Controller
             $donor = $donorId !== null ? ($donorNames[$donorId] ?? ['name' => 'Unknown', 'type' => 'unknown']) : null;
 
             // Suspect when MM is installed, the row is NOT MM-linked,
-            // classifier sent it to voluntary, no description tax-code
+            // classifier sent it to voluntary, no tax code
             // matched, and EITHER the description OR the user-typed
             // reason hints at tax — operator review candidate. The
             // reason field is the more likely place for an informal
@@ -1486,6 +1530,9 @@ class DiagnosticController extends Controller
                 'bucket'       => $bucket,
                 'character_id' => $classification['character_id'] ?? null,
                 'suspect'      => $suspect,
+                // Read before 3.0.3, when only the description was searched
+                // for a tax code, so it stays voluntary despite its code.
+                'pre_303'      => $taxCode !== null && $bucket === 'donation_voluntary' && $service->readBefore303($row),
             ];
         }
 

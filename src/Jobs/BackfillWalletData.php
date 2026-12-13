@@ -26,6 +26,7 @@ class BackfillWalletData implements ShouldQueue
     
     public $timeout = 300;
     public $tries = 3;
+    public $backoff = [60, 300];
 
     public function __construct($corporationId = null, $monthsLimit = null, $specificYear = null, $specificMonth = null)
     {
@@ -84,11 +85,11 @@ class BackfillWalletData implements ShouldQueue
                 $query->whereBetween('date', [$startDate, $endDate]);
             } elseif ($this->monthsLimit) {
                 // Last X months
-                $startDate = Carbon::now()->subMonths($this->monthsLimit)->startOfMonth();
+                $startDate = Carbon::now()->subMonthsNoOverflow($this->monthsLimit)->startOfMonth();
                 $query->where('date', '>=', $startDate);
             } else {
                 // Default: last 12 months
-                $twelveMonthsAgo = Carbon::now()->subMonths(12)->startOfMonth();
+                $twelveMonthsAgo = Carbon::now()->subMonthsNoOverflow(12)->startOfMonth();
                 $query->where('date', '>=', $twelveMonthsAgo);
             }
 
@@ -131,7 +132,7 @@ class BackfillWalletData implements ShouldQueue
             });
 
             // Create predictions only for corporations with recent data
-            $threeMonthsAgo = Carbon::now()->subMonths(3)->startOfMonth();
+            $threeMonthsAgo = Carbon::now()->subMonthsNoOverflow(3)->startOfMonth();
             
             $recentCorporations = MonthlyBalance::where('month', '>=', $threeMonthsAgo->format('Y-m'))
                 ->distinct('corporation_id')
@@ -149,7 +150,7 @@ class BackfillWalletData implements ShouldQueue
                     $avg = $corpBalances->avg('balance');
                     
                     if ($avg !== null && is_numeric($avg)) {
-                        $nextMonth = now()->addMonth()->startOfMonth();
+                        $nextMonth = now()->addMonthNoOverflow()->startOfMonth();
                         
                         Prediction::updateOrCreate(
                             [

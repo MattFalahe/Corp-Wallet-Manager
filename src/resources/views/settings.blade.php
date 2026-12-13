@@ -151,34 +151,7 @@
 <div class="corp-wallet-wrapper">
 <div class="row">
     <div class="col-12">
-        @if(session('success'))
-            <div class="alert alert-success">
-                <i class="fas fa-check-circle"></i> {{ session('success') }}
-            </div>
-        @endif
-
-        @if(session('warning'))
-            <div class="alert alert-warning">
-                <i class="fas fa-exclamation-triangle"></i> {{ session('warning') }}
-            </div>
-        @endif
-
-        @if(session('error'))
-            <div class="alert alert-danger">
-                <i class="fas fa-times-circle"></i> {{ session('error') }}
-            </div>
-        @endif
-
-        @if($errors->any())
-            <div class="alert alert-danger">
-                <ul class="mb-0">
-                    @foreach($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
+        {{-- Flash messages and validation errors come from SeAT's own layout banner. --}}
         <div class="cwm-settings-wrapper">
             <div class="cwm-settings-sidebar">
                 <div class="card card-dark">
@@ -582,7 +555,7 @@
                                         1 week delayed
                                     </option>
                                 </select>
-                                <small class="text-muted">Delay data shown to members for operational security</small>
+                                <small class="text-muted">How far behind members see the Corp Wallet tab's figures. Directors see them live, and members' own figures on the other tabs stay up to date.</small>
                             </div>
 
                             <div class="alert alert-info mt-3">
@@ -853,7 +826,7 @@
                                 <label for="cwm-wh-url">Discord Webhook URL <span class="text-danger">*</span></label>
                                 <input type="url" class="form-control" id="cwm-wh-url" name="webhook_url"
                                        placeholder="https://discord.com/api/webhooks/..." required>
-                                <small class="text-muted">Discord &rarr; Server Settings &rarr; Integrations &rarr; Webhooks.</small>
+                                <small class="text-muted">Discord &rarr; Server Settings &rarr; Integrations &rarr; Webhooks. Stored encrypted and never shown again.</small>
                             </div>
 
                             <div class="form-group">
@@ -996,10 +969,16 @@
                                             'notify_low_balance' => $wh->notify_low_balance,
                                             'notify_contribution_drop' => $wh->notify_contribution_drop,
                                             'notify_unusual_recipient' => $wh->notify_unusual_recipient,
+                                            'url_lost' => $wh->urlLost(),
                                         ];
                                     @endphp
                                     <tr>
-                                        <td><strong>{{ $wh->name }}</strong></td>
+                                        <td>
+                                            <strong>{{ $wh->name }}</strong>
+                                            @if($wh->urlLost())
+                                                <br><span class="text-warning" title="{{ \CorpWalletManager\Models\Webhook::URL_LOST_MESSAGE }}"><i class="fas fa-exclamation-triangle"></i> URL has to be entered again</span>
+                                            @endif
+                                        </td>
                                         <td>
                                             @if($wh->corporation_id)
                                                 @php
@@ -1042,7 +1021,7 @@
                                                 <span class="text-danger">{{ $whPct }}%</span>
                                             @endif
                                             @if($wh->last_error)
-                                                <i class="fas fa-info-circle text-warning" title="{{ $wh->last_error }}"></i>
+                                                <i class="fas fa-info-circle text-warning" title="{{ $wh->withoutToken((string) $wh->last_error) }}"></i>
                                             @endif
                                         </td>
                                         <td class="text-right">
@@ -1779,6 +1758,14 @@ function refreshJobStatus() {
         });
 }
 
+// Access-log rows and Discord role names come from outside this page:
+// escape them before they reach innerHTML.
+function cwmEscapeHtml(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function loadAccessLogs() {
     // Build URL with proper protocol
     const url = window.location.protocol + '//' + window.location.host + '/corp-wallet-manager/settings/access-logs';
@@ -1798,11 +1785,11 @@ function loadAccessLogs() {
                 data.logs.forEach(log => {
                     html += `
                         <tr>
-                            <td>${log.user}</td>
-                            <td><span class="badge badge-info">${log.view}</span></td>
-                            <td>${log.corporation}</td>
-                            <td>${log.accessed_at}</td>
-                            <td><small>${log.ip_address}</small></td>
+                            <td>${cwmEscapeHtml(log.user)}</td>
+                            <td><span class="badge badge-info">${cwmEscapeHtml(log.view)}</span></td>
+                            <td>${cwmEscapeHtml(log.corporation)}</td>
+                            <td>${cwmEscapeHtml(log.accessed_at)}</td>
+                            <td><small>${cwmEscapeHtml(log.ip_address)}</small></td>
                         </tr>
                     `;
                 });
@@ -1865,7 +1852,7 @@ function cwmUpdateRolePreview() {
         var dot = role.color
             ? '<span class="cwm-role-color-dot" style="background:' + role.color + ';"></span>'
             : '';
-        preview.innerHTML = '<span class="cwm-role-pill" title="Discord role id ' + id + '">' + dot + ' <span>@' + role.name + '</span></span>';
+        preview.innerHTML = '<span class="cwm-role-pill" title="Discord role id ' + id + '">' + dot + ' <span>@' + cwmEscapeHtml(role.name) + '</span></span>';
     } else if (kind === 'role' && id) {
         preview.innerHTML = '<span class="cwm-role-pill cwm-role-unknown"><i class="fas fa-question-circle"></i> <span>Role ' + id + ' (not in any installed list)</span></span>';
     } else if (kind === 'user') {
@@ -1926,9 +1913,14 @@ function cwmEditWebhook(wh) {
     document.getElementById('cwm-wh-unusual-recipient').checked = !!wh.notify_unusual_recipient;
     document.getElementById('cwm-wh-enabled').checked = !!wh.is_enabled;
     var url = document.getElementById('cwm-wh-url');
-    url.removeAttribute('required');
     url.value = '';
-    url.placeholder = 'Leave blank to keep the current webhook URL';
+    if (wh.url_lost) {
+        url.setAttribute('required', 'required');
+        url.placeholder = 'The stored URL could not be decrypted: paste it again';
+    } else {
+        url.removeAttribute('required');
+        url.placeholder = 'Leave blank to keep the current webhook URL';
+    }
     var wrap = document.getElementById('cwm-webhook-form-wrap');
     wrap.style.display = '';
     wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2287,6 +2279,8 @@ setInterval(loadAccessLogs, 60000);
             var statusLbl = '-';
             if (s.last_status === 'ok') {
                 statusLbl = '<span class="badge badge-success">OK</span>';
+            } else if (s.last_status === 'queued') {
+                statusLbl = '<span class="badge badge-info" title="Waiting for the queue worker to build it">Queued</span>';
             } else if (s.last_status === 'failed') {
                 statusLbl = '<span class="badge badge-danger" title="' + escapeHtml(s.last_error || '') + '">Failed</span>';
             }

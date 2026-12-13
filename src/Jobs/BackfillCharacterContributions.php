@@ -25,11 +25,18 @@ class BackfillCharacterContributions implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    /** Long timeout — backfill can chunk through millions of journal rows. */
-    public $timeout = 1800;
+    /**
+     * Under the queue's 960s retry_after, past which another worker takes the
+     * job while this one still runs. A backfill too big for that runs from the
+     * artisan command, which has no time limit.
+     */
+    public $timeout = 900;
 
     /** @var int */
     public $tries = 1;
+
+    /** Unused while $tries is 1; there so raising it never retries straight away. */
+    public $backoff = [60];
 
     private int $months;
 

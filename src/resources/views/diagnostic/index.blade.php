@@ -512,7 +512,7 @@
     {{-- ==================== SYSTEM VALIDATION ==================== --}}
     <div class="diag-tab-pane {{ $activeTab === 'system-validation' ? 'active' : '' }}" id="system-validation">
         <div class="diag-tab-intro">
-            <p><strong>What this tab does:</strong> checks the coherence of CWM's configuration vs what's actually in the database - registered schedule expressions match the expected ones, permissions are assigned to roles, webhook URLs look like Discord URLs, job watermarks have been initialised.</p>
+            <p><strong>What this tab does:</strong> checks the coherence of CWM's configuration vs what's actually in the database - registered schedule expressions match the expected ones, permissions are assigned to roles, webhook URLs can be decrypted and look like Discord URLs, job watermarks have been initialised.</p>
             <p><strong>When to use:</strong> after upgrading, after manually editing settings, or when a scheduled job appears to not be running.</p>
             <p><strong>Heads up:</strong> the "Permission assignment" check just counts permission rows tagged <code>corpwalletmanager.*</code>; it doesn't validate that the right roles have the right permissions.</p>
         </div>
@@ -889,6 +889,17 @@
                             <tr><th style="padding-left:18px;">First party id</th><td>{{ $fmtParty($row['first_party_id']) }}</td></tr>
                             <tr><th style="padding-left:18px;">Second party id</th><td>{{ $fmtParty($row['second_party_id']) }}</td></tr>
                             <tr><th style="padding-left:18px;">Description</th><td>{{ $row['description'] }}</td></tr>
+                            @if(! empty($walletTrace['buyback']))
+                                @php
+                                    $bb = $walletTrace['buyback'];
+                                    $bbText = 'Contract ' . $bb['contract_id'] . ' (' . $bb['status'] . '), sold by ' . $fmtParty($bb['seller_id'])
+                                        . ': ' . $bb['items'] . ($bb['items'] === 1 ? ' item' : ' items')
+                                        . ', asked ' . number_format($bb['asked'], 2) . ' ISK, quoted ' . number_format($bb['quoted'], 2) . ' ISK'
+                                        . (! empty($bb['market_value']) ? ', market value ' . number_format($bb['market_value'], 2) . ' ISK' : '')
+                                        . '. The large-transaction alert names it.';
+                                @endphp
+                                <tr><th style="padding-left:18px;">Buyback Manager</th><td>{{ $bbText }}</td></tr>
+                            @endif
                         </tbody>
                     </table>
                 </div>
@@ -910,6 +921,9 @@
                                 <tr><th style="padding-left:18px;">Character id</th><td>{{ $fmtParty($walletTrace['classification']['character_id']) }}</td></tr>
                                 <tr><th style="padding-left:18px;">Bucket</th><td><strong>{{ $walletTrace['classification']['bucket'] }}</strong></td></tr>
                                 <tr><th style="padding-left:18px;">Effect on cache</th><td>Increments <code>{{ $walletTrace['classification']['bucket'] }}_amount</code> by {{ number_format(abs((float) $row['amount']), 2) }} on row (corp {{ $row['corporation_id'] }}, character {{ $walletTrace['classification']['character_id'] }}, period {{ $walletTrace['period'] }}).</td></tr>
+                            @endif
+                            @if(! empty($walletTrace['pre_303']))
+                                <tr><th style="padding-left:18px;">Counted as before 3.0.3</th><td>This row came in before Corp Wallet Manager 3.0.3, which reads a bounty, ESS or mission pilot from the second party and a Mining Manager tax code from the reason the member typed. It keeps how it was counted, so a contributions backfill rebuilds its month unchanged.</td></tr>
                             @endif
                             <tr><th style="padding-left:18px;">MM tax-code match</th><td>{{ $walletTrace['tax_code_match'] ?? ($walletTrace['mm_installed'] ? 'No match (this entry would be voluntary, not tax)' : 'MM not installed - tax/voluntary split unavailable') }}</td></tr>
                         </tbody>
@@ -1017,7 +1031,7 @@
     <div class="diag-tab-pane {{ $activeTab === 'donation-audit' ? 'active' : '' }}" id="donation-audit">
         <div class="diag-tab-intro">
             <p><strong>What this tab does:</strong> lists every <code>player_donation</code> journal row for a corp + month with the classifier's decision and the MM tax-code match side-by-side. Complements Wallet Trace (which walks one row) by showing the whole month at once so you can verify classification in bulk.</p>
-            <p><strong>When to use:</strong> when Top Contributors shows unexpectedly large voluntary donations and you want to confirm whether the classifier is right (genuinely voluntary), or wrong (the description should have matched an MM tax code but didn't). Suspect rows (sent to voluntary while the description mentions "tax" / "mining") are highlighted so they jump out.</p>
+            <p><strong>When to use:</strong> when Top Contributors shows unexpectedly large voluntary donations and you want to confirm whether the classifier is right (genuinely voluntary), or wrong (the reason or description should have matched an MM tax code but didn't). Suspect rows (sent to voluntary while the reason or description mentions "tax" / "mining") are highlighted so they jump out. A voluntary row with a tax code came in before 3.0.3, when only the description was searched, and keeps how it was counted.</p>
             <p><strong>Heads up:</strong> queries the journal directly with no caching; expect a brief delay on large months. Capped at the top 500 donations by amount for the period.</p>
         </div>
 
@@ -1078,7 +1092,7 @@
                             <tr><th style="padding-left:18px;">tax_payment total</th><td>{{ number_format($audit['totals']['tax_payment'], 2) }} ISK across {{ $audit['totals']['count_tax'] }} rows</td></tr>
                             <tr><th style="padding-left:18px;">donation_voluntary total</th><td>{{ number_format($audit['totals']['donation_voluntary'], 2) }} ISK across {{ $audit['totals']['count_voluntary'] }} rows</td></tr>
                             <tr><th style="padding-left:18px;">Unattributed (donor &lt; 90M / NPC)</th><td>{{ number_format($audit['totals']['unattributed'], 2) }} ISK across {{ $audit['totals']['count_unattributed'] }} rows</td></tr>
-                            <tr><th style="padding-left:18px;">Suspect rows (voluntary but description hints tax)</th>
+                            <tr><th style="padding-left:18px;">Suspect rows (voluntary but reason or description hints tax)</th>
                                 <td>
                                     @if($audit['totals']['count_suspect'] > 0)
                                         <strong style="color:#fbbf24;">{{ $audit['totals']['count_suspect'] }}</strong> &mdash; highlighted in the table below for review. These are NOT MM-linked, so the only signal that they're tax payments is the description text.
@@ -1159,7 +1173,10 @@
                                             @elseif($e['bucket'] === 'donation_voluntary')
                                                 <span style="color:#a5b4fc;">donation_voluntary</span>
                                                 @if($e['suspect'])
-                                                    <i class="fas fa-exclamation-triangle ml-1" style="color:#fbbf24;" title="Description hints at tax but no MM link and no MM code matched"></i>
+                                                    <i class="fas fa-exclamation-triangle ml-1" style="color:#fbbf24;" title="Reason or description hints at tax but no MM link and no MM code matched"></i>
+                                                @endif
+                                                @if(! empty($e['pre_303']))
+                                                    <i class="fas fa-history ml-1" style="color:#94a3b8;" title="Counted before 3.0.3, when only the description was searched for a tax code"></i>
                                                 @endif
                                             @else
                                                 <em>unattributed</em>
@@ -1499,7 +1516,8 @@
                 <div class="alert alert-warning mt-2" style="font-size:0.85rem;">
                     <i class="fas fa-exclamation-triangle"></i>
                     One or more deliveries failed. Common causes: the webhook URL was rotated in Discord (404), the
-                    channel was deleted, or Discord throttled the request (429). Each row's <em>Detail</em> column
+                    channel was deleted, Discord throttled the request (429), or the stored URL could not be
+                    decrypted after SeAT's APP_KEY changed. Each row's <em>Detail</em> column
                     shows the precise error. The webhook's success/failure counter is updated regardless.
                 </div>
             @endif

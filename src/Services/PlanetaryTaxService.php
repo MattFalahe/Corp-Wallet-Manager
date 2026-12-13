@@ -362,7 +362,7 @@ class PlanetaryTaxService
             while ($cursor->lte($last)) {
                 $keys[]   = $cursor->format('Y-m');
                 $labels[] = $cursor->format('M Y');
-                $cursor->addMonth();
+                $cursor->addMonthNoOverflow();
             }
         }
 
@@ -388,6 +388,6 @@ class PlanetaryTaxService
     {
         [$y, $m] = array_map('intval', explode('-', $period));
 
-        return Carbon::createFromDate($y, $m, 1)->subMonth()->format('Y-m');
+        return Carbon::createFromDate($y, $m, 1)->subMonthNoOverflow()->format('Y-m');
     }
 }

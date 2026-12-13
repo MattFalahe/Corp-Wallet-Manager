@@ -7,6 +7,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use CorpWalletManager\Services\ContributionService;
@@ -34,6 +35,9 @@ class ComputeCharacterContributions implements ShouldQueue
     /** @var int */
     public $tries = 1;
 
+    /** Unused while $tries is 1; there so raising it never retries straight away. */
+    public $backoff = [60];
+
     /** Max journal rows handled per run; the rest roll forward to the next run. */
     private const BATCH_CAP = 10000;
 
@@ -44,7 +48,29 @@ class ComputeCharacterContributions implements ShouldQueue
 
     public function handle(): void
     {
-        $service = app(ContributionService::class);
+        // corpwalletmanager:recount-mining-tax holds this while it rewrites
+        // past months; rows this run would read wait for the next one. A cache
+        // store that cannot lock must not stop the scan, so that runs unlocked.
+        $lock = null;
+        try {
+            $lock = Cache::lock(ContributionService::CACHE_LOCK, $this->timeout + 60);
+            if (! $lock->get()) {
+                Log::info('ComputeCharacterContributions: the contribution cache is being recounted, skipping this run');
+                return;
+            }
+        } catch (\Throwable $e) {
+            $lock = null;
+        }
+
+        try {
+            $this->scan(app(ContributionService::class));
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    private function scan(ContributionService $service): void
+    {
         $watermark = $service->getWatermark();
 
         // First run: adopt the current high-water mark and instruct the
@@ -59,8 +85,26 @@ class ComputeCharacterContributions implements ShouldQueue
             return;
         }
 
+        // Before the scan, so quiet hours run it too: Mining Manager
+        // matches payments on its own schedule, not when new rows arrive.
+        $moved = $service->recheckDonations();
+        if ($moved > 0) {
+            Log::info('ComputeCharacterContributions: donations Mining Manager took as tax moved to tax payments', [
+                'moved' => $moved,
+            ]);
+        }
+
+        // Read before the rows, not after: SeAT keeps inserting journal rows
+        // while this batch is classified, and a max() taken afterwards would
+        // move the watermark past rows nobody read.
+        $ceiling = (int) (DB::table('corporation_wallet_journals')->max('internal_id') ?? 0);
+        if ($ceiling <= $watermark) {
+            return;
+        }
+
         $rows = DB::table('corporation_wallet_journals')
             ->where('internal_id', '>', $watermark)
+            ->where('internal_id', '<=', $ceiling)
             ->orderBy('internal_id')
             ->limit(self::BATCH_CAP + 1)
             ->get();
@@ -74,17 +118,9 @@ class ComputeCharacterContributions implements ShouldQueue
 
         $processed = $service->applyJournalBatch($rows);
 
-        if ($capped) {
-            // Resume right after the last row we handled so we don't skip
-            // un-handled large-batch tail entries.
-            $newWatermark = (int) $rows->last()->internal_id;
-        } else {
-            // Caught up. Jump to the newest journal row so unclassified
-            // rows aren't rescanned next run.
-            $newWatermark = (int) (DB::table('corporation_wallet_journals')
-                ->where('internal_id', '>', $watermark)
-                ->max('internal_id') ?? $watermark);
-        }
+        // Capped: resume right after the last row handled. Otherwise every
+        // row up to the ceiling was read.
+        $newWatermark = $capped ? (int) $rows->last()->internal_id : $ceiling;
 
         $service->setWatermark($newWatermark);
 

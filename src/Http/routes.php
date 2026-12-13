@@ -103,8 +103,8 @@ Route::group([
         ->name('corpwalletmanager.member.log-access')
         ->middleware('can:corpwalletmanager.member_view');
 
-    // Personal contribution + leaderboard surface (v3.0.0). All four
-    // gated by member_view; the leaderboard's privacy mode + size are
+    // Personal contribution + leaderboard surface (v3.0.0). All gated
+    // by member_view; the leaderboard's privacy mode + size are
     // resolved server-side from Settings so a tampered URL cannot ask
     // for a different mode than the operator configured.
     Route::get('/api/personal-contribution', 'WalletController@personalContribution')
@@ -117,6 +117,14 @@ Route::group([
 
     Route::get('/api/personal-mm-compliance', 'WalletController@personalMmCompliance')
         ->name('corpwalletmanager.personal-mm-compliance')
+        ->middleware('can:corpwalletmanager.member_view');
+
+    Route::get('/api/personal-ratting', 'WalletController@personalRatting')
+        ->name('corpwalletmanager.personal-ratting')
+        ->middleware('can:corpwalletmanager.member_view');
+
+    Route::get('/api/personal-buyback', 'WalletController@personalBuyback')
+        ->name('corpwalletmanager.personal-buyback')
         ->middleware('can:corpwalletmanager.member_view');
 
     Route::get('/api/personal-milestones', 'WalletController@personalMilestones')
@@ -207,6 +215,10 @@ Route::group([
         ->name('corpwalletmanager.analytics.profit-attribution-trend')
         ->middleware('can:corpwalletmanager.director_view');
 
+    Route::get('/api/analytics/ratting-manager-check', 'AnalyticsController@rattingManagerCheck')
+        ->name('corpwalletmanager.analytics.ratting-manager-check')
+        ->middleware('can:corpwalletmanager.director_view');
+
     // Expense Attribution Tab Routes
     Route::get('/api/analytics/expense-attribution', 'AnalyticsController@expenseAttribution')
         ->name('corpwalletmanager.analytics.expense-attribution')
@@ -228,6 +240,11 @@ Route::group([
 
     Route::get('/api/analytics/planetary-tax-trend', 'AnalyticsController@planetaryTaxTrend')
         ->name('corpwalletmanager.analytics.planetary-tax-trend')
+        ->middleware('can:corpwalletmanager.director_view');
+
+    // Buyback Tab Route
+    Route::get('/api/analytics/buyback', 'AnalyticsController@buyback')
+        ->name('corpwalletmanager.analytics.buyback')
         ->middleware('can:corpwalletmanager.director_view');
 
     Route::post('/reports/generate', 'ReportsController@generate')

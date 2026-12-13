@@ -20,6 +20,7 @@ class ComputeDivisionDailyPrediction implements ShouldQueue
     protected $divisionId;
     public $timeout = 300; // 5 minutes
     public $tries = 3;
+    public $backoff = [60, 300];
 
     public function __construct($corporationId = null, $divisionId = null)
     {
@@ -122,7 +123,7 @@ class ComputeDivisionDailyPrediction implements ShouldQueue
             throw new \InvalidArgumentException('Invalid corporation or division ID');
         }
 
-        $sixMonthsAgo = Carbon::now()->subMonths(6)->startOfMonth();
+        $sixMonthsAgo = Carbon::now()->subMonthsNoOverflow(6)->startOfMonth();
         
         $balances = DivisionBalance::where('corporation_id', $corporationId)
             ->where('division_id', $divisionId)

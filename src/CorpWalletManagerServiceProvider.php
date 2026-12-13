@@ -15,6 +15,7 @@ use CorpWalletManager\Console\Commands\BacktestPredictionsCommand;
 use CorpWalletManager\Console\Commands\DetectWalletAlertsCommand;
 use CorpWalletManager\Console\Commands\ComputeCharacterContributionsCommand;
 use CorpWalletManager\Console\Commands\BackfillCharacterContributionsCommand;
+use CorpWalletManager\Console\Commands\RecountMiningTaxCommand;
 use CorpWalletManager\Console\Commands\DispatchScheduledReportsCommand;
 use CorpWalletManager\Console\Commands\ComputePersonalWalletAggregatesCommand;
 use CorpWalletManager\Console\Commands\InitializeCommand;
@@ -35,7 +36,7 @@ use Illuminate\Support\Facades\Log;
  * truth for the package; this constant exists only so the badge never
  * renders empty.
  */
-const CWM_VERSION = '3.0.2';
+const CWM_VERSION = '3.0.3';
 
 class CorpWalletManagerServiceProvider extends AbstractSeatPlugin
 {
@@ -55,6 +56,12 @@ class CorpWalletManagerServiceProvider extends AbstractSeatPlugin
 
         // Register Plugin Bridge capabilities for cross-plugin communication
         $this->registerPluginBridgeCapabilities();
+
+        // Tells Manager Core which build runs here, in every process. Guarded
+        // on Ecosystem itself, which a Manager Core older than 1.2.1 lacks.
+        if (class_exists(\ManagerCore\Ecosystem::class)) {
+            \ManagerCore\Ecosystem::announce('corp-wallet-manager');
+        }
     }
 
     /**
@@ -76,8 +83,8 @@ class CorpWalletManagerServiceProvider extends AbstractSeatPlugin
 
             // CONTRACT NOTE: the ratting.getCharacter* capabilities below are
             // strictly PER CHARACTER (one character_id in, that character's
-            // numbers out). HR Manager consumes them and does its own
-            // alt rollup, so it calls these once per character and sums.
+            // numbers out). HR Manager before 1.0.2 calls these once per
+            // character and sums, and later releases read getCorpMonthly.
             //
             // DO NOT change these to roll up a player's alts internally. If a
             // call started returning the player's main+alts total, every
@@ -104,6 +111,11 @@ class CorpWalletManagerServiceProvider extends AbstractSeatPlugin
             $bridge->registerCapability('corp-wallet-manager', 'ratting.getCharacterBreakdown',
                 fn ($characterId, $corporationId, $months = 6) =>
                     $service->getCharacterBreakdown((int) $characterId, (int) $corporationId, (int) $months)
+            );
+
+            $bridge->registerCapability('corp-wallet-manager', 'ratting.getCorpMonthly',
+                fn ($corporationId, $months = 0) =>
+                    $service->getCorpMonthly((int) $corporationId, (int) $months)
             );
 
             // Per-character contribution capabilities consumed by HR Manager
@@ -262,6 +274,7 @@ class CorpWalletManagerServiceProvider extends AbstractSeatPlugin
             DetectWalletAlertsCommand::class,
             ComputeCharacterContributionsCommand::class,
             BackfillCharacterContributionsCommand::class,
+            RecountMiningTaxCommand::class,
             DispatchScheduledReportsCommand::class,
             ComputePersonalWalletAggregatesCommand::class,
             InitializeCommand::class,

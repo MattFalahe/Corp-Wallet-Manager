@@ -20,6 +20,7 @@ class BackfillDivisionWalletData implements ShouldQueue
     protected $corporationId;
     public $timeout = 300; // 5 minutes
     public $tries = 3;
+    public $backoff = [60, 300];
 
     public function __construct($corporationId = null)
     {

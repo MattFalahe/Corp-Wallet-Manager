@@ -3,6 +3,7 @@
 namespace CorpWalletManager\Services;
 
 use Carbon\Carbon;
+use CorpWalletManager\Models\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -24,6 +25,16 @@ class PersonalWalletAggregator
 {
     /** Aggregate table the job writes and the read endpoint queries. */
     private const TABLE = 'corpwalletmanager_personal_wallet_aggregates';
+
+    /** corpwalletmanager_settings key: payments from this time on can show as Mining Tax. */
+    private const MINING_TAX_FROM_KEY = 'personal_wallet_mining_tax_from';
+
+    private ?Carbon $miningTaxFrom = null;
+
+    /** corpwalletmanager_settings key: contract payments from this time on can show as Buyback. */
+    private const BUYBACK_FROM_KEY = 'personal_wallet_buyback_from';
+
+    private ?Carbon $buybackFrom = null;
 
     /**
      * Human-readable label for a SeAT `ref_type` slug. Mirrors the
@@ -151,47 +162,66 @@ class PersonalWalletAggregator
         $maxId        = (int) ($totals->max_id ?? 0);
         $netFlow      = $incomeTotal - $expenseTotal;
 
-        // 2) Top 5 income ref_types for this character / period.
+        // Contracts sold to or bought for a Buyback Manager buyback move as
+        // plain contract prices; they show as Buyback so the member sees
+        // what the contract was.
+        $buyback = $this->buybackRows($characterId, $periodStart, $periodEnd);
+
+        // 2) Top 5 income ref_types for this character / period. Not
+        // limited in SQL: Buyback Sale splits off the contract prices
+        // first, which can change the top 5.
         $topIncomeRefRows = DB::table('character_wallet_journals')
             ->where('character_id', $characterId)
             ->whereBetween('date', [$periodStart, $periodEnd])
             ->where('amount', '>', 0)
             ->groupBy('ref_type')
             ->selectRaw('ref_type, SUM(amount) AS amount, COUNT(*) AS cnt')
-            ->orderByDesc('amount')
-            ->limit(5)
             ->get();
-        $topIncomeRefTypes = [];
-        foreach ($topIncomeRefRows as $r) {
-            $rt = (string) ($r->ref_type ?? '');
-            $topIncomeRefTypes[] = [
-                'ref_type' => $rt,
-                'label'    => $this->refTypeLabel($rt),
-                'amount'   => (float) $r->amount,
-                'count'    => (int) $r->cnt,
-            ];
-        }
+        $topIncomeRefTypes = $this->splitBuyback($topIncomeRefRows, $buyback, 'sale', 'buyback_sale', 'Buyback Sale');
+        usort($topIncomeRefTypes, fn ($a, $b) => $b['amount'] <=> $a['amount']);
+        $topIncomeRefTypes = array_slice($topIncomeRefTypes, 0, 5);
 
-        // 3) Top 5 expense ref_types for this character / period.
+        // Tax paid to Mining Manager leaves the wallet as a plain
+        // player_donation; it shows as Mining Tax so the member sees what
+        // the transfer was.
+        $miningTax = $this->miningTaxPayments($characterId, $periodStart, $periodEnd);
+        $miningTaxAmount = array_sum($miningTax);
+
+        // 3) Top 5 expense ref_types for this character / period. Not
+        // limited in SQL: Mining Tax splits off player_donation first,
+        // which can change the top 5.
         $topExpenseRefRows = DB::table('character_wallet_journals')
             ->where('character_id', $characterId)
             ->whereBetween('date', [$periodStart, $periodEnd])
             ->where('amount', '<', 0)
             ->groupBy('ref_type')
             ->selectRaw('ref_type, SUM(-amount) AS amount, COUNT(*) AS cnt')
-            ->orderByDesc('amount')
-            ->limit(5)
             ->get();
         $topExpenseRefTypes = [];
+        $otherExpenseRows = [];
         foreach ($topExpenseRefRows as $r) {
             $rt = (string) ($r->ref_type ?? '');
-            $topExpenseRefTypes[] = [
-                'ref_type' => $rt,
-                'label'    => $this->refTypeLabel($rt),
-                'amount'   => (float) $r->amount,
-                'count'    => (int) $r->cnt,
-            ];
+            if ($rt === 'player_donation' && ! empty($miningTax)) {
+                $topExpenseRefTypes[] = [
+                    'ref_type' => 'mining_tax',
+                    'label'    => 'Mining Tax',
+                    'amount'   => round($miningTaxAmount, 2),
+                    'count'    => count($miningTax),
+                ];
+                $count = (int) $r->cnt - count($miningTax);
+                if ($count <= 0) {
+                    continue;
+                }
+                $r = (object) ['ref_type' => $rt, 'amount' => round((float) $r->amount - $miningTaxAmount, 2), 'cnt' => $count];
+            }
+            $otherExpenseRows[] = $r;
         }
+        $topExpenseRefTypes = array_merge(
+            $topExpenseRefTypes,
+            $this->splitBuyback($otherExpenseRows, $buyback, 'purchase', 'buyback_purchase', 'Buyback Purchase')
+        );
+        usort($topExpenseRefTypes, fn ($a, $b) => $b['amount'] <=> $a['amount']);
+        $topExpenseRefTypes = array_slice($topExpenseRefTypes, 0, 5);
 
         // 4) Top 5 biggest income transactions for this character / period.
         $topIncomeTxnRows = DB::table('character_wallet_journals')
@@ -200,7 +230,7 @@ class PersonalWalletAggregator
             ->where('amount', '>', 0)
             ->orderByDesc('amount')
             ->limit(5)
-            ->get(['ref_type', 'amount', 'description', 'reason', 'date']);
+            ->get(['id', 'ref_type', 'amount', 'description', 'reason', 'date']);
         $topIncomeTransactions = [];
         foreach ($topIncomeTxnRows as $r) {
             $rt = (string) ($r->ref_type ?? '');
@@ -208,7 +238,7 @@ class PersonalWalletAggregator
                 'date'           => (string) (Carbon::parse($r->date)->format('Y-m-d H:i')),
                 'character_id'   => $characterId,
                 'ref_type'       => $rt,
-                'ref_type_label' => $this->refTypeLabel($rt),
+                'ref_type_label' => isset($buyback[(int) $r->id]) ? 'Buyback Sale' : $this->refTypeLabel($rt),
                 'amount'         => (float) $r->amount,
                 'description'    => (string) ($r->description ?? ''),
                 // Player-typed memo on donations etc. Distinct from CCP's
@@ -226,7 +256,7 @@ class PersonalWalletAggregator
             ->where('amount', '<', 0)
             ->orderBy('amount', 'asc')
             ->limit(5)
-            ->get(['ref_type', 'amount', 'description', 'reason', 'date']);
+            ->get(['id', 'ref_type', 'amount', 'description', 'reason', 'date']);
         $topExpenseTransactions = [];
         foreach ($topExpenseTxnRows as $r) {
             $rt = (string) ($r->ref_type ?? '');
@@ -234,7 +264,9 @@ class PersonalWalletAggregator
                 'date'           => (string) (Carbon::parse($r->date)->format('Y-m-d H:i')),
                 'character_id'   => $characterId,
                 'ref_type'       => $rt,
-                'ref_type_label' => $this->refTypeLabel($rt),
+                'ref_type_label' => isset($miningTax[(int) $r->id])
+                    ? 'Mining Tax'
+                    : (isset($buyback[(int) $r->id]) ? 'Buyback Purchase' : $this->refTypeLabel($rt)),
                 'amount'         => abs((float) $r->amount),
                 'description'    => (string) ($r->description ?? ''),
                 'reason'         => (string) ($r->reason ?? ''),
@@ -280,6 +312,151 @@ class PersonalWalletAggregator
         );
 
         return true;
+    }
+
+    /**
+     * The character's Mining Manager tax payments in a period, keyed by
+     * journal id: outgoing donations Mining Manager took as tax, or whose
+     * reason or description holds one of its tax codes. The member's row
+     * shares its journal id with the corporation's side of the transfer,
+     * which is the one Mining Manager records. Only payments made since
+     * 3.0.3 count, so a month already shown keeps its labels.
+     *
+     * @return array<int, float>  journal id => ISK paid
+     */
+    private function miningTaxPayments(int $characterId, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $contributions = app(ContributionService::class);
+        if (! $contributions->isMmInstalled()) {
+            return [];
+        }
+
+        $from = $this->miningTaxFrom();
+        if ($periodEnd->lt($from)) {
+            return [];
+        }
+
+        $rows = DB::table('character_wallet_journals')
+            ->where('character_id', $characterId)
+            ->where('ref_type', 'player_donation')
+            ->where('amount', '<', 0)
+            ->whereBetween('date', [$periodStart->gt($from) ? $periodStart : $from, $periodEnd])
+            ->get(['id', 'amount', 'reason', 'description']);
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $taken = $contributions->mmTaxPaymentsNow($rows->pluck('id')->all());
+        $paid = [];
+        foreach ($rows as $r) {
+            if (isset($taken[(int) $r->id]) || $contributions->paymentTaxCode($r) !== null) {
+                $paid[(int) $r->id] = abs((float) $r->amount);
+            }
+        }
+
+        return $paid;
+    }
+
+    /**
+     * The grouped journal totals by ref_type, less the Buyback rows of one
+     * kind, which become a row of their own.
+     *
+     * @param iterable $grouped  rows of ref_type, amount, cnt
+     * @param array    $buyback  from buybackRows()
+     */
+    private function splitBuyback(iterable $grouped, array $buyback, string $kind, string $key, string $label): array
+    {
+        $taken = [];
+        foreach ($buyback as $row) {
+            if ($row['kind'] === $kind) {
+                $taken[$row['ref_type']] ??= ['amount' => 0.0, 'count' => 0];
+                $taken[$row['ref_type']]['amount'] += $row['amount'];
+                $taken[$row['ref_type']]['count']++;
+            }
+        }
+
+        $out = [];
+        $split = ['amount' => 0.0, 'count' => 0];
+        foreach ($grouped as $r) {
+            $rt = (string) ($r->ref_type ?? '');
+            $amount = (float) $r->amount;
+            $count = (int) $r->cnt;
+            if (isset($taken[$rt])) {
+                $split['amount'] += $taken[$rt]['amount'];
+                $split['count'] += $taken[$rt]['count'];
+                $amount = round($amount - $taken[$rt]['amount'], 2);
+                $count -= $taken[$rt]['count'];
+                if ($count <= 0) {
+                    continue;
+                }
+            }
+            $out[] = [
+                'ref_type' => $rt,
+                'label'    => $this->refTypeLabel($rt),
+                'amount'   => $amount,
+                'count'    => $count,
+            ];
+        }
+
+        if ($split['count'] > 0) {
+            $out[] = [
+                'ref_type' => $key,
+                'label'    => $label,
+                'amount'   => round($split['amount'], 2),
+                'count'    => $split['count'],
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The character's rows in a period that sold to or bought for a Buyback
+     * Manager buyback, by journal id. Only rows from the time this was first
+     * read count, so a month already shown keeps its labels.
+     *
+     * @return array<int, array{kind: string, ref_type: string, amount: float}>
+     */
+    private function buybackRows(int $characterId, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $service = app(BuybackService::class);
+        if (! $service->isAvailable()) {
+            return [];
+        }
+
+        if ($this->buybackFrom === null) {
+            $stored = Settings::getSetting(self::BUYBACK_FROM_KEY);
+            if ($stored === null || $stored === '') {
+                $stored = Carbon::now()->toDateTimeString();
+                Settings::setSetting(self::BUYBACK_FROM_KEY, $stored);
+            }
+            $this->buybackFrom = Carbon::parse($stored);
+        }
+
+        if ($periodEnd->lt($this->buybackFrom)) {
+            return [];
+        }
+
+        return $service->characterRows(
+            $characterId,
+            $periodStart->gt($this->buybackFrom) ? $periodStart : $this->buybackFrom,
+            $periodEnd
+        );
+    }
+
+    /** When 3.0.3 first built a personal wallet month: stored once, never moved. */
+    private function miningTaxFrom(): Carbon
+    {
+        if ($this->miningTaxFrom === null) {
+            $stored = Settings::getSetting(self::MINING_TAX_FROM_KEY);
+            if ($stored === null || $stored === '') {
+                $stored = Carbon::now()->toDateTimeString();
+                Settings::setSetting(self::MINING_TAX_FROM_KEY, $stored);
+            }
+            $this->miningTaxFrom = Carbon::parse($stored);
+        }
+
+        return $this->miningTaxFrom;
     }
 
     /**

@@ -86,7 +86,7 @@ class PredictionService
      */
     private function loadHistoricalData()
     {
-        $twelveMonthsAgo = Carbon::now()->subMonths(12)->startOfDay();
+        $twelveMonthsAgo = Carbon::now()->subMonthsNoOverflow(12)->startOfDay();
         
         // Simpler approach - get raw data and process in PHP.
         // Internal transfers (+X / -X pairs the corp moves between its own
@@ -564,7 +564,7 @@ class PredictionService
      */
     private function analyzeMonthlyPattern()
     {
-        $twelveMonthsAgo = Carbon::now()->subMonths(12);
+        $twelveMonthsAgo = Carbon::now()->subMonthsNoOverflow(12);
         
         // Get raw data and process in PHP.
         // Internal transfers skew monthly avg() because the +X and -X halves
@@ -611,7 +611,7 @@ class PredictionService
         $recurring = [];
         
         // Get raw data and process in PHP to avoid GROUP BY issues
-        $sixMonthsAgo = Carbon::now()->subMonths(6);
+        $sixMonthsAgo = Carbon::now()->subMonthsNoOverflow(6);
         
         // Internal transfers share ref_type=corporation_account_withdrawal
         // and recur on the same days the corp moves ISK between divisions;
