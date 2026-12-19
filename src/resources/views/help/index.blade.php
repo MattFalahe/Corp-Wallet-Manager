@@ -574,7 +574,7 @@
         </div>
 
         {{-- Overview: single help-section that scrolls through Plugin Info
-             (with four GitHub chips embedded), Version Status, Welcome,
+             (with four GitHub chips embedded), EVE Partner, Version Status, Welcome,
              What's New (green callout), What is CWM, and Key Features as
              a sequence of help-card panels plus one .whats-new-box. Mirrors
              the Mining Manager / Manager Core pattern verbatim, including
@@ -634,6 +634,8 @@
                     </div>
                 </div>
             </div>
+
+            @include('corpwalletmanager::help.partials.partner-card')
 
             {{-- Version Status panel — mirrors Manager Core's layout.
                  Shape comes from EcosystemVersionChecker::getStatusForPlugin

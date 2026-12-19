@@ -5,6 +5,14 @@ All notable changes to Corp-Wallet-Manager will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+**Compatibility: backwards compatible.** No migration.
+
+### Added
+
+- **Help says how to support my work.** I'm an EVE Online Partner, and the Overview has my creator code for the EVE Online store.
+
 ## [3.0.3] - Ticks and Taxes (2026-12-14)
 
 Reads Ratting Manager and Buyback Manager, counts ratting, missions and mining tax where they belong, and makes Data Delay and Show Actual ISK Values hold for what reaches a member's browser, not only for what the page shows.

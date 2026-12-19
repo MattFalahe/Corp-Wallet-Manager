@@ -254,6 +254,11 @@ return [
     'changelog' => 'Full Changelog',
     'report_issues' => 'Report Issues',
     'readme' => 'README',
+    'partner_title' => 'Support my work',
+    'partner_desc' => 'I\'m an EVE Online Partner. Corp Wallet Manager is free and stays free, but if you want to support my work on it and the other plugins, enter my creator code at checkout when you buy something in the <a href="https://store.eveonline.com/" target="_blank" rel="noopener">EVE Online store</a>. It costs you nothing extra.',
+    'partner_copy' => 'Copy',
+    'partner_copied' => 'Copied',
+    'partner_case' => 'Capitals or not, either works.',
     'support_project' => 'Support the Project',
     'support_list' => '<ul style="margin-top: 10px; margin-bottom: 0;">
         <li>⭐ Star the GitHub repository</li>
