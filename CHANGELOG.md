@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Help says how to support my work.** I'm an EVE Online Partner, and the Overview has my creator code for the EVE Online store.
+- **Help and the README say how to support my work.** I'm an EVE Online Partner, and Help's Overview and the README have my creator code for the EVE Online store.
 
 ## [3.0.3] - Ticks and Taxes (2026-12-14)
 

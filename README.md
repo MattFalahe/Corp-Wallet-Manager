@@ -196,6 +196,7 @@ Alert thresholds default to 0 (disabled) so nothing alerts until you opt in via 
 - **Issues**: [GitHub Issues](https://github.com/MattFalahe/Corp-Wallet-Manager/issues)
 - **Email**: mattfalahe@gmail.com
 - **SeAT Discord**: https://discord.gg/azquy29nqs
+- **Support my work**: I'm an EVE Online Partner. If you buy something in the [EVE Online store](https://store.eveonline.com/), enter my creator code `MATTFALAHE` at checkout. It costs you nothing extra and supports my plugins.
 
 ---
 
