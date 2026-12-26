@@ -2,6 +2,7 @@
 
 namespace CorpWalletManager\Services;
 
+use CorpWalletManager\Support\JournalFilters;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -80,8 +81,8 @@ class RattingIncomeService
      * Every pilot's cut to the corporation by calendar month, the current one
      * included, with bounties, ESS and missions apart. One read for the whole
      * corporation: the journal has no index on the pilot, so asking a
-     * character at a time reads all of it again for each one. months=0 is
-     * everything the journal holds.
+     * character at a time reads the same rows again for each one. months=0 is
+     * everything the journal holds, read in full.
      *
      * @return array{corporation_id: int, months: int, characters: array<int, array{last_activity: string, months: array<string, array{bounty: float, ess: float, mission: float}>}>}
      */
@@ -96,7 +97,7 @@ class RattingIncomeService
                     ->where('second_party_id', '>=', 90_000_000)
                     ->where('second_party_id', '!=', $corporationId)
                     ->whereIn('ref_type', array_keys(self::STREAMS))
-                    ->when($months > 0, fn ($q) => $q->where('date', '>=', now()->startOfMonth()->subMonthsNoOverflow($months - 1)))
+                    ->when($months > 0, fn ($q) => JournalFilters::datedFrom($q, now()->startOfMonth()->subMonthsNoOverflow($months - 1)))
                     ->groupBy('second_party_id', 'month', 'ref_type')
                     ->selectRaw("second_party_id, DATE_FORMAT(date, '%Y-%m') as month, ref_type, SUM(amount) as total, MAX(date) as last_activity")
                     ->orderBy('month')
@@ -117,11 +118,12 @@ class RattingIncomeService
 
     private function baseQuery(int $characterId, int $corporationId, int $months)
     {
-        return DB::table('corporation_wallet_journals')
+        $query = DB::table('corporation_wallet_journals')
             ->where('corporation_id', $corporationId)
             ->where('second_party_id', $characterId)
-            ->whereIn('ref_type', array_keys(self::STREAMS))
-            ->where('date', '>=', now()->subMonthsNoOverflow($months));
+            ->whereIn('ref_type', array_keys(self::STREAMS));
+
+        return JournalFilters::datedFrom($query, now()->subMonthsNoOverflow($months));
     }
 
     private function cacheKey(string $kind, int $characterId, int $corporationId, int $months): string

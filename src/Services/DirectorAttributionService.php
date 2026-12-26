@@ -133,9 +133,9 @@ class DirectorAttributionService
             $rowsQuery = DB::table('corporation_wallet_journals')
                 ->where('corporation_id', $corporationId)
                 ->where('ref_type', 'corporation_account_withdrawal')
-                ->where('amount', '<=', -1 * (float) $minAmount)
-                ->where('date', '>=', $from);
+                ->where('amount', '<=', -1 * (float) $minAmount);
 
+            $rowsQuery = JournalFilters::datedFrom($rowsQuery, $from);
             $rowsQuery = JournalFilters::excludeInternalTransfers($rowsQuery, $corporationId);
 
             $rows = $rowsQuery

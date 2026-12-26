@@ -28,3 +28,6 @@ Homestead.json
 .env.production
 .phpactor.json
 auth.json
+/tests/vendor/
+/tests/composer.lock
+/.phpunit.cache/

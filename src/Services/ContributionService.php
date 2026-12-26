@@ -1226,13 +1226,14 @@ class ContributionService
     {
         $from = now()->subMonthsNoOverflow(max(1, $months));
 
-        $rows = DB::table('corporation_wallet_journals')
+        $query = DB::table('corporation_wallet_journals')
             ->where('corporation_id', $corporationId)
             ->where(function ($q) use ($characterId) {
                 $q->where('first_party_id', $characterId)
                   ->orWhere('second_party_id', $characterId);
-            })
-            ->where('date', '>=', $from)
+            });
+
+        $rows = JournalFilters::datedFrom($query, $from)
             ->orderBy('date', 'desc')
             ->get([
                 'id', 'internal_id', 'corporation_id', 'division', 'date', 'ref_type',
@@ -1284,10 +1285,11 @@ class ContributionService
     {
         $from = now()->subMonthsNoOverflow(max(1, $months));
 
-        $rows = DB::table('corporation_wallet_journals')
+        $query = DB::table('corporation_wallet_journals')
             ->where('corporation_id', $corporationId)
-            ->where('amount', '<', 0)
-            ->where('date', '>=', $from)
+            ->where('amount', '<', 0);
+
+        $rows = JournalFilters::datedFrom($query, $from)
             ->get(['ref_type', 'amount', 'first_party_id', 'second_party_id']);
 
         // Batch the character_infos lookup to avoid per-row queries.
