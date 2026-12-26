@@ -701,6 +701,15 @@
                                 <small class="text-muted">Applied to industry facility tax (member jobs on corp structures).</small>
                             </div>
                         </div>
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label for="alliance_tax_daily_goal_pct">Daily Goals (%)</label>
+                                <input type="number" class="form-control" id="alliance_tax_daily_goal_pct"
+                                       name="alliance_tax_daily_goal_pct" min="0" max="100" step="0.1"
+                                       value="{{ $settings['alliance_tax_daily_goal_pct'] ?? '0' }}">
+                                <small class="text-muted">Applied to what CCP pays the corporation when members complete daily goals.</small>
+                            </div>
+                        </div>
                     </div>
                     <hr>
                     <div class="row">

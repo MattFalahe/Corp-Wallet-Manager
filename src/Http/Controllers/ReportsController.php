@@ -347,7 +347,7 @@ class ReportsController extends Controller
                 if (! empty($data['top_contributors'])) {
                     fputcsv($out, ['TOP CONTRIBUTORS (PERIOD)']);
                     fputcsv($out, [
-                        'Rank', 'Character', 'Ratting', 'Mission', 'Industry',
+                        'Rank', 'Character', 'Ratting', 'Mission', 'Daily Goals', 'Industry',
                         'Tax Payment', 'Voluntary Donation', 'Total Contribution', 'Months Active',
                     ]);
                     foreach ($data['top_contributors'] as $i => $c) {
@@ -357,6 +357,7 @@ class ReportsController extends Controller
                             $c['character_name'] ?? ('Character ' . ($c['character_id'] ?? '')),
                             number_format((float) ($c['ratting_amount'] ?? 0), 2, '.', ''),
                             number_format((float) ($c['mission_amount'] ?? 0), 2, '.', ''),
+                            number_format((float) ($c['daily_goal_amount'] ?? 0), 2, '.', ''),
                             number_format((float) ($c['industry_amount'] ?? 0), 2, '.', ''),
                             number_format((float) ($c['tax_payment_amount'] ?? 0), 2, '.', ''),
                             number_format((float) ($c['donation_voluntary_amount'] ?? 0), 2, '.', ''),

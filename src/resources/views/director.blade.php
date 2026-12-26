@@ -911,6 +911,7 @@
                                     <th>Character</th>
                                     <th class="text-right">Ratting</th>
                                     <th class="text-right">Mission</th>
+                                    <th class="text-right" title="What CCP pays the corporation when a member completes a daily goal">Daily Goals</th>
                                     <th class="text-right" title="Industry facility tax from member jobs on corp structures">Industry</th>
                                     <th class="text-right cwm-contrib-tax-col" title="Mining Manager: paid / owed for this period">Tax Payment</th>
                                     <th class="text-right cwm-contrib-donation-col">Voluntary Donation</th>
@@ -920,7 +921,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr><td colspan="10" class="text-center text-muted">Select a period to load.</td></tr>
+                                <tr><td colspan="11" class="text-center text-muted">Select a period to load.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -1511,6 +1512,7 @@
                                             <th>Period</th>
                                             <th class="text-right" title="Ratting tax expected = ratting income × rate">Ratting</th>
                                             <th class="text-right" title="Mission tax expected">Mission</th>
+                                            <th class="text-right" title="Daily goal tax expected">Daily Goals</th>
                                             <th class="text-right" title="Industry tax expected">Industry</th>
                                             <th class="text-right" title="Tax payment alliance share expected">Tax Pay.</th>
                                             <th class="text-right" title="Voluntary donation alliance share expected">Voluntary</th>
@@ -1520,7 +1522,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <tr><td colspan="9" class="text-center text-muted">Loading...</td></tr>
+                                        <tr><td colspan="10" class="text-center text-muted">Loading...</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -4198,7 +4200,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function cwmLoadContributors(period) {
         var tbody = document.querySelector('#cwm-contrib-table tbody');
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted"><i class="fas fa-spinner fa-spin"></i> Loading...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted"><i class="fas fa-spinner fa-spin"></i> Loading...</td></tr>';
         fetch(window.location.origin + '/corp-wallet-manager/api/analytics/top-contributors?period=' + encodeURIComponent(period))
             .then(function (r) { return r.json(); })
             .then(function (data) {
@@ -4217,7 +4219,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     var msg = data.success
                         ? 'No contribution data for this period. Run `php artisan corpwalletmanager:backfill-contributions --months=6` to populate history.'
                         : (data.message || 'Failed to load.');
-                    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">' + msg + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">' + msg + '</td></tr>';
                     return;
                 }
                 function cwmTaxPaymentCell(item, useMm) {
@@ -4243,6 +4245,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 function cwmContribBucketCells(item, useMm, useAlliance, boldTotal) {
                     var ratting = '<td class="text-right">' + cwmFormatISK(item.ratting_amount) + '</td>';
                     var mission = '<td class="text-right">' + cwmFormatISK(item.mission_amount) + '</td>';
+                    var dailyGoals = '<td class="text-right">' + cwmFormatISK(item.daily_goal_amount || 0) + '</td>';
                     var industry = '<td class="text-right">' + cwmFormatISK(item.industry_amount || 0) + '</td>';
                     var tax = cwmTaxPaymentCell(item, useMm);
                     var voluntary = '<td class="text-right cwm-contrib-donation-col"' + (useMm ? '' : ' style="display:none"') + '>' + cwmFormatISK(item.donation_voluntary_amount) + '</td>';
@@ -4257,7 +4260,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             ? '<strong>' + cwmFormatISK(item.net_to_corp_amount || 0) + '</strong>'
                             : cwmFormatISK(item.net_to_corp_amount || 0))
                         + '</td>';
-                    return ratting + mission + industry + tax + voluntary + total + allianceTax + netToCorp;
+                    return ratting + mission + dailyGoals + industry + tax + voluntary + total + allianceTax + netToCorp;
                 }
 
                 tbody.innerHTML = data.contributors.map(function (c, idx) {
@@ -4304,7 +4307,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
             })
             .catch(function () {
-                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">Failed to load.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">Failed to load.</td></tr>';
             });
     }
 
@@ -4575,13 +4578,13 @@ document.addEventListener('DOMContentLoaded', function() {
         var tbody = document.querySelector('#cwm-alliance-tax-table tbody');
         var noCfg = document.getElementById('cwm-alliance-tax-no-config');
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted"><i class="fas fa-spinner fa-spin"></i> Loading...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted"><i class="fas fa-spinner fa-spin"></i> Loading...</td></tr>';
 
         fetch(window.location.origin + '/corp-wallet-manager/api/analytics/alliance-tax-reconciliation?months=' + encodeURIComponent(months))
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.success) {
-                    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">' + cwmEscape(data.message || 'Failed to load.') + '</td></tr>';
                     return;
                 }
                 if (noCfg) noCfg.style.display = data.has_match_rules ? 'none' : '';
@@ -4590,7 +4593,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 cwmRenderAllianceTaxTable(data, tbody);
             })
             .catch(function () {
-                tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">Failed to load.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">Failed to load.</td></tr>';
             });
     }
 
@@ -4663,7 +4666,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function cwmRenderAllianceTaxTable(data, tbody) {
         if (!data.periods || data.periods.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No contribution data for the selected range.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">No contribution data for the selected range.</td></tr>';
             return;
         }
         tbody.innerHTML = data.periods.map(function (p) {
@@ -4686,6 +4689,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 + '<td>' + p.period + '</td>'
                 + '<td class="text-right">' + cwmFormatISK(p.expected.per_bucket.ratting) + '</td>'
                 + '<td class="text-right">' + cwmFormatISK(p.expected.per_bucket.mission) + '</td>'
+                + '<td class="text-right">' + cwmFormatISK(p.expected.per_bucket.daily_goal) + '</td>'
                 + '<td class="text-right">' + cwmFormatISK(p.expected.per_bucket.industry) + '</td>'
                 + '<td class="text-right">' + cwmFormatISK(p.expected.per_bucket.tax_payment) + '</td>'
                 + '<td class="text-right">' + cwmFormatISK(p.expected.per_bucket.donation_voluntary) + '</td>'
@@ -4724,6 +4728,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var CWM_PA_LABELS = {
         ratting:            'Ratting',
         mission:            'Mission',
+        daily_goal:         'Daily Goals',
         industry:           'Industry',
         tax_payment:        'Mining Tax',
         donation_voluntary: 'Voluntary Donations',
@@ -4732,6 +4737,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var CWM_PA_COLORS = {
         ratting:            'rgba(96, 165, 250, 0.85)',   // blue
         mission:            'rgba(167, 139, 250, 0.85)',  // purple
+        daily_goal:         'rgba(248, 113, 113, 0.85)',  // red
         industry:           'rgba(251, 191, 36, 0.85)',   // amber
         tax_payment:        'rgba(52, 211, 153, 0.85)',   // green
         donation_voluntary: 'rgba(244, 114, 182, 0.85)',  // pink

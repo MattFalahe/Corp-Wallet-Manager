@@ -28,6 +28,7 @@
     th { background: #f0f4f8; font-weight: bold; color: #555; }
     td.num, th.num { text-align: right; font-family: 'DejaVu Sans Mono', monospace; }
     td.desc { font-size: 8pt; color: #666; }
+    table.dense th, table.dense td { padding: 4px 3px; font-size: 7pt; }
     .summary-grid td { border: 0; padding: 4px 0; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 8pt; font-weight: bold; color: #fff; }
     .pill-high { background: #e74c3c; }

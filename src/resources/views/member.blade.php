@@ -1979,6 +1979,7 @@ function loadPersonalContribution(force) {
                     const order = [
                         ['ratting', 'Ratting', '#10b981'],
                         ['mission', 'Mission', '#3b82f6'],
+                        ['daily_goal', 'Daily Goals', '#84cc16'],
                         ['industry', 'Industry', '#f59e0b'],
                         ['tax_payment', 'Tax', '#a855f7'],
                         ['donation_voluntary', 'Donation', '#06b6d4'],

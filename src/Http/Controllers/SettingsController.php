@@ -82,6 +82,7 @@ class SettingsController extends Controller
                 // like 7.5%.
                 'alliance_tax_ratting_pct' => '0',
                 'alliance_tax_mission_pct' => '0',
+                'alliance_tax_daily_goal_pct' => '0',
                 'alliance_tax_tax_payment_pct' => '0',
                 'alliance_tax_donation_voluntary_pct' => '0',
                 'alliance_tax_industry_pct' => '0',
@@ -202,6 +203,7 @@ class SettingsController extends Controller
                 'anomaly_unusual_recipient_threshold' => 'nullable|numeric|min:0',
                 'alliance_tax_ratting_pct' => 'nullable|numeric|min:0|max:100',
                 'alliance_tax_mission_pct' => 'nullable|numeric|min:0|max:100',
+                'alliance_tax_daily_goal_pct' => 'nullable|numeric|min:0|max:100',
                 'alliance_tax_tax_payment_pct' => 'nullable|numeric|min:0|max:100',
                 'alliance_tax_donation_voluntary_pct' => 'nullable|numeric|min:0|max:100',
                 'alliance_tax_industry_pct' => 'nullable|numeric|min:0|max:100',
@@ -252,6 +254,7 @@ class SettingsController extends Controller
                 'anomaly_unusual_recipient_threshold' => $request->input('anomaly_unusual_recipient_threshold', '0'),
                 'alliance_tax_ratting_pct' => $request->input('alliance_tax_ratting_pct', '0'),
                 'alliance_tax_mission_pct' => $request->input('alliance_tax_mission_pct', '0'),
+                'alliance_tax_daily_goal_pct' => $request->input('alliance_tax_daily_goal_pct', '0'),
                 'alliance_tax_tax_payment_pct' => $request->input('alliance_tax_tax_payment_pct', '0'),
                 'alliance_tax_donation_voluntary_pct' => $request->input('alliance_tax_donation_voluntary_pct', '0'),
                 'alliance_tax_industry_pct' => $request->input('alliance_tax_industry_pct', '0'),
@@ -964,7 +967,7 @@ class SettingsController extends Controller
             : null;
 
         $hasAllianceTaxConfig = false;
-        foreach (['alliance_tax_ratting_pct', 'alliance_tax_mission_pct', 'alliance_tax_tax_payment_pct',
+        foreach (['alliance_tax_ratting_pct', 'alliance_tax_mission_pct', 'alliance_tax_daily_goal_pct', 'alliance_tax_tax_payment_pct',
                   'alliance_tax_donation_voluntary_pct', 'alliance_tax_industry_pct'] as $k) {
             if ((float) ($settings[$k] ?? 0) > 0) {
                 $hasAllianceTaxConfig = true;

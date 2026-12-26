@@ -1362,6 +1362,8 @@ class DiagnosticController extends Controller
             'matching_webhooks'     => $matchingWebhooks,
             'published_events'      => $publishedEvents,
             'party_names'           => $partyNames,
+            // Payouts the scan passed before it knew daily goals stay out.
+            'before_daily_goals'    => ($row->ref_type ?? null) === 'daily_goal_payouts' && $service->beforeDailyGoals($row),
             // The Buyback Manager contract this row paid, which the
             // large-transaction alert names.
             'buyback'               => $buyback,

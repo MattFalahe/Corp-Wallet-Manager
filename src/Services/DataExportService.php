@@ -266,6 +266,8 @@ class DataExportService
             'ratting_count',
             'mission_amount',
             'mission_count',
+            'daily_goal_amount',
+            'daily_goal_count',
             'industry_amount',
             'industry_count',
             'tax_payment_amount',
@@ -310,6 +312,7 @@ class DataExportService
             [$year, $month] = explode('-', (string) $r->period);
             $ratting    = (float) ($r->ratting_amount ?? 0);
             $mission    = (float) ($r->mission_amount ?? 0);
+            $dailyGoal  = (float) ($r->daily_goal_amount ?? 0);
             $industry   = (float) ($r->industry_amount ?? 0);
             $tax        = (float) ($r->tax_payment_amount ?? 0);
             $donation   = (float) ($r->donation_voluntary_amount ?? 0);
@@ -317,7 +320,7 @@ class DataExportService
 
             // Total excludes withdrawal (withdrawals are HR's net-position
             // signal, not contribution).
-            $total = $ratting + $mission + $industry + $tax + $donation;
+            $total = $ratting + $mission + $dailyGoal + $industry + $tax + $donation;
 
             $data[] = [
                 $year,
@@ -328,6 +331,8 @@ class DataExportService
                 (string) ($r->ratting_count ?? 0),
                 (string) $mission,
                 (string) ($r->mission_count ?? 0),
+                (string) $dailyGoal,
+                (string) ($r->daily_goal_count ?? 0),
                 (string) $industry,
                 (string) ($r->industry_count ?? 0),
                 (string) $tax,

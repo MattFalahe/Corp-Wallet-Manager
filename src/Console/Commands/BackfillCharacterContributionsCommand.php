@@ -83,6 +83,12 @@ class BackfillCharacterContributionsCommand extends Command
         $ceiling = (int) (DB::table('corporation_wallet_journals')->max('internal_id') ?? 0);
         $service = app(ContributionService::class);
 
+        // Before anything is cleared: the replay could not fill it again.
+        if (! $service->cacheIsReady()) {
+            $this->error('The migrations have not run yet. Run php artisan migrate first; nothing was changed.');
+            return 1;
+        }
+
         $deleted = CharacterContribution::whereIn('period', $periods)->delete();
         $this->info("Cleared {$deleted} existing cache rows for those periods.");
 

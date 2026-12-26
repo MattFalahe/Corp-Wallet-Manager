@@ -65,13 +65,14 @@
 {{-- Top Contributors --}}
 @if(! empty($data['top_contributors']))
     <h2>Top Contributors</h2>
-    <table>
+    <table class="dense">
         <thead>
             <tr>
                 <th>#</th>
                 <th>Character</th>
                 <th class="num">Ratting</th>
                 <th class="num">Mission</th>
+                <th class="num">Daily Goals</th>
                 <th class="num">Industry</th>
                 <th class="num">Tax</th>
                 <th class="num">Donation</th>
@@ -87,6 +88,7 @@
                     <td>{{ $c['character_name'] ?? ('Character ' . ($c['character_id'] ?? '')) }}</td>
                     <td class="num">{{ number_format((float) ($c['ratting_amount'] ?? 0), 0) }}</td>
                     <td class="num">{{ number_format((float) ($c['mission_amount'] ?? 0), 0) }}</td>
+                    <td class="num">{{ number_format((float) ($c['daily_goal_amount'] ?? 0), 0) }}</td>
                     <td class="num">{{ number_format((float) ($c['industry_amount'] ?? 0), 0) }}</td>
                     <td class="num">{{ number_format((float) ($c['tax_payment_amount'] ?? 0), 0) }}</td>
                     <td class="num">{{ number_format((float) ($c['donation_voluntary_amount'] ?? 0), 0) }}</td>
@@ -107,6 +109,7 @@
         $activityColors = [
             'ratting'            => '#27ae60',
             'mission'            => '#3498db',
+            'daily_goal'         => '#e74c3c',
             'industry'           => '#9b59b6',
             'tax_payment'        => '#f39c12',
             'donation_voluntary' => '#1abc9c',

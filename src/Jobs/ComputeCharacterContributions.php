@@ -71,6 +71,11 @@ class ComputeCharacterContributions implements ShouldQueue
 
     private function scan(ContributionService $service): void
     {
+        if (! $service->cacheIsReady()) {
+            Log::info('ComputeCharacterContributions: the migrations have not run yet, skipping this run');
+            return;
+        }
+
         $watermark = $service->getWatermark();
 
         // First run: adopt the current high-water mark and instruct the

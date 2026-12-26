@@ -80,6 +80,11 @@ class ContributionService
 
     private ?int $before303Upto = null;
 
+    /** Journal internal_id up to which daily goals stay uncounted; see beforeDailyGoals(). */
+    private const DAILY_GOALS_KEY = 'contributions_daily_goals_from_internal_id';
+
+    private ?int $dailyGoalsAfter = null;
+
     /** The months corpwalletmanager:recount-mining-tax counted again, a JSON list of "corporation:Y-m"; see taxRecounted(). */
     public const TAX_RECOUNTED_KEY = 'contributions_tax_recounted_months';
 
@@ -207,6 +212,19 @@ class ContributionService
                 }
                 return ['character_id' => $installer, 'bucket' => 'industry'];
 
+            case 'daily_goal_payouts':
+                // CCP pays the corporation each time a member completes a
+                // daily goal. first_party is the NPC corporation that pays,
+                // second_party the member, and context_id the corporation.
+                $achiever = (int) ($row->second_party_id ?? 0);
+                if ($achiever < 90_000_000 || $achiever === (int) ($row->corporation_id ?? 0)) {
+                    return null;
+                }
+                if ($this->beforeDailyGoals($row)) {
+                    return null;
+                }
+                return ['character_id' => $achiever, 'bucket' => 'daily_goal'];
+
             case 'player_donation':
                 // first_party is the donor character; an NPC id here would
                 // be CCP data corruption, but guard anyway.
@@ -313,16 +331,38 @@ class ContributionService
      */
     public function before303Upto(): int
     {
-        if ($this->before303Upto === null) {
-            $stored = Settings::getSetting(self::BEFORE_303_KEY);
-            if ($stored === null || $stored === '') {
-                $stored = $this->getWatermark() ?? 0;
-                Settings::setSetting(self::BEFORE_303_KEY, $stored);
-            }
-            $this->before303Upto = (int) $stored;
+        return $this->before303Upto ??= $this->scannedWhenFirstAsked(self::BEFORE_303_KEY);
+    }
+
+    /**
+     * Did the scan pass this row before it knew daily goals? Such a payout
+     * stays uncounted, so a contributions backfill rebuilds the months from
+     * before the update as they were.
+     */
+    public function beforeDailyGoals($row): bool
+    {
+        return isset($row->internal_id) && (int) $row->internal_id <= $this->dailyGoalsAfter();
+    }
+
+    private function dailyGoalsAfter(): int
+    {
+        return $this->dailyGoalsAfter ??= $this->scannedWhenFirstAsked(self::DAILY_GOALS_KEY);
+    }
+
+    /**
+     * How far the scan had read the journal the first time this is asked for
+     * $key, or 0 on an install that had scanned nothing yet. Stored once,
+     * never moved.
+     */
+    private function scannedWhenFirstAsked(string $key): int
+    {
+        $stored = Settings::getSetting($key);
+        if ($stored === null || $stored === '') {
+            $stored = $this->getWatermark() ?? 0;
+            Settings::setSetting($key, $stored);
         }
 
-        return $this->before303Upto;
+        return (int) $stored;
     }
 
     /**
@@ -1063,7 +1103,7 @@ class ContributionService
     /**
      * Apply one (corp, char, period) delta: create the cache row if missing
      * (DB defaults all zero), then atomically increment the affected bucket
-     * columns. total_contribution_amount tracks the four positive
+     * columns. total_contribution_amount tracks the positive
      * contribution buckets (everything except withdrawal).
      */
     private function applyDelta(array $delta): void
@@ -1077,9 +1117,9 @@ class ContributionService
         $updates = [];
         $totalContribution = 0.0;
 
-        $contributionBuckets = ['ratting', 'mission', 'tax_payment', 'donation_voluntary', 'industry'];
+        $contributionBuckets = ['ratting', 'mission', 'daily_goal', 'tax_payment', 'donation_voluntary', 'industry'];
 
-        foreach (['ratting', 'mission', 'tax_payment', 'donation_voluntary', 'industry', 'withdrawal'] as $bucket) {
+        foreach (['ratting', 'mission', 'daily_goal', 'tax_payment', 'donation_voluntary', 'industry', 'withdrawal'] as $bucket) {
             $amountCol = $bucket . '_amount';
             $countCol  = $bucket . '_count';
 
@@ -1103,6 +1143,16 @@ class ContributionService
         }
     }
 
+    /**
+     * Does the cache table have every column the scan writes? On an update the
+     * queue worker can be up before the migrations have run. Rows read then
+     * would be lost: the write fails halfway, or the watermark moves past them.
+     */
+    public function cacheIsReady(): bool
+    {
+        return Schema::hasColumn('corpwalletmanager_character_contributions', 'daily_goal_count');
+    }
+
     public function getWatermark(): ?int
     {
         $value = Settings::getSetting(self::WATERMARK_KEY);
@@ -1111,9 +1161,11 @@ class ContributionService
 
     public function setWatermark(int $watermark): void
     {
-        // Fixed before the first watermark lands, or an install that had
-        // scanned nothing would read its own history the pre-3.0.3 way.
+        // Fixed before the watermark moves, or an install that had scanned
+        // nothing would read its own history the way older versions did, and
+        // an updated one would leave out payouts that came in since.
         $this->before303Upto();
+        $this->dailyGoalsAfter();
         Settings::setSetting(self::WATERMARK_KEY, $watermark);
     }
 
@@ -1135,12 +1187,13 @@ class ContributionService
             ->selectRaw(
                 'SUM(ratting_amount) AS ratting, ' .
                 'SUM(mission_amount) AS mission, ' .
+                'SUM(daily_goal_amount) AS daily_goal, ' .
                 'SUM(tax_payment_amount) AS tax_payment, ' .
                 'SUM(donation_voluntary_amount) AS donation_voluntary, ' .
                 'SUM(industry_amount) AS industry, ' .
                 'SUM(withdrawal_amount) AS withdrawal, ' .
                 'SUM(total_contribution_amount) AS total_contribution, ' .
-                'SUM(ratting_count + mission_count + tax_payment_count + donation_voluntary_count + industry_count) AS contribution_count, ' .
+                'SUM(ratting_count + mission_count + daily_goal_count + tax_payment_count + donation_voluntary_count + industry_count) AS contribution_count, ' .
                 'SUM(withdrawal_count) AS withdrawal_count, ' .
                 'MIN(period) AS first_period, MAX(period) AS last_period'
             )
@@ -1152,6 +1205,7 @@ class ContributionService
             'months'                    => $months,
             'ratting_amount'            => (float) ($row->ratting ?? 0),
             'mission_amount'            => (float) ($row->mission ?? 0),
+            'daily_goal_amount'         => (float) ($row->daily_goal ?? 0),
             'tax_payment_amount'        => (float) ($row->tax_payment ?? 0),
             'donation_voluntary_amount' => (float) ($row->donation_voluntary ?? 0),
             'industry_amount'           => (float) ($row->industry ?? 0),
@@ -1188,6 +1242,7 @@ class ContributionService
                 'period'     => $r->period,
                 'ratting'    => ['amount' => (float) $r->ratting_amount, 'count' => (int) $r->ratting_count],
                 'mission'    => ['amount' => (float) $r->mission_amount, 'count' => (int) $r->mission_count],
+                'daily_goal' => ['amount' => (float) $r->daily_goal_amount, 'count' => (int) $r->daily_goal_count],
                 'industry'   => ['amount' => (float) $r->industry_amount, 'count' => (int) $r->industry_count],
                 'withdrawal' => ['amount' => (float) $r->withdrawal_amount, 'count' => (int) $r->withdrawal_count],
             ];
@@ -1461,8 +1516,8 @@ class ContributionService
      * corp - the rules deliberately diverge between the two surfaces.
      *
      * Income-only rule: leaderboard rank + the row total are derived
-     * from positive contribution buckets (ratting + mission + industry
-     * + tax_payment + donation_voluntary). Withdrawal totals are kept
+     * from positive contribution buckets (ratting + mission + daily_goal
+     * + industry + tax_payment + donation_voluntary). Withdrawal totals are kept
      * on the row as an informational field (Donation Audit reads it)
      * but never count toward the leaderboard total or the rank order.
      * Pre-fix the cache classifier already wrote total_contribution_amount
@@ -1552,6 +1607,7 @@ class ContributionService
             ->selectRaw(
                 '*, (COALESCE(ratting_amount,0) ' .
                 '+ COALESCE(mission_amount,0) ' .
+                '+ COALESCE(daily_goal_amount,0) ' .
                 '+ COALESCE(industry_amount,0) ' .
                 '+ COALESCE(tax_payment_amount,0) ' .
                 '+ COALESCE(donation_voluntary_amount,0)) AS income_total'
@@ -1559,6 +1615,7 @@ class ContributionService
             ->whereRaw(
                 '(COALESCE(ratting_amount,0) ' .
                 '+ COALESCE(mission_amount,0) ' .
+                '+ COALESCE(daily_goal_amount,0) ' .
                 '+ COALESCE(industry_amount,0) ' .
                 '+ COALESCE(tax_payment_amount,0) ' .
                 '+ COALESCE(donation_voluntary_amount,0)) > 0'
@@ -1596,22 +1653,24 @@ class ContributionService
 
             $ratting      = (float) $r->ratting_amount;
             $mission      = (float) $r->mission_amount;
+            $dailyGoal    = (float) $r->daily_goal_amount;
             $industry     = (float) $r->industry_amount;
             $tax          = (float) $r->tax_payment_amount;
             $donation     = (float) $r->donation_voluntary_amount;
             $withdrawal   = (float) ($r->withdrawal_amount ?? 0);
             // income_total comes from the SELECT alias; defensive fallback
-            // to the sum of the five buckets if the alias is missing
+            // to the sum of the buckets if the alias is missing
             // (e.g. a hand-crafted call that bypassed the SELECT).
             $incomeTotal = isset($r->income_total)
                 ? (float) $r->income_total
-                : ($ratting + $mission + $industry + $tax + $donation);
+                : ($ratting + $mission + $dailyGoal + $industry + $tax + $donation);
 
             if (! isset($grouped[$mainId])) {
                 $grouped[$mainId] = [
                     'main_character_id'         => $mainId,
                     'ratting_amount'            => 0.0,
                     'mission_amount'            => 0.0,
+                    'daily_goal_amount'         => 0.0,
                     'tax_payment_amount'        => 0.0,
                     'donation_voluntary_amount' => 0.0,
                     'industry_amount'           => 0.0,
@@ -1624,6 +1683,7 @@ class ContributionService
 
             $grouped[$mainId]['ratting_amount']            += $ratting;
             $grouped[$mainId]['mission_amount']            += $mission;
+            $grouped[$mainId]['daily_goal_amount']         += $dailyGoal;
             $grouped[$mainId]['tax_payment_amount']        += $tax;
             $grouped[$mainId]['donation_voluntary_amount'] += $donation;
             $grouped[$mainId]['industry_amount']           += $industry;
@@ -1635,6 +1695,7 @@ class ContributionService
                 'is_main'                   => $charId === $mainId,
                 'ratting_amount'            => $ratting,
                 'mission_amount'            => $mission,
+                'daily_goal_amount'         => $dailyGoal,
                 'tax_payment_amount'        => $tax,
                 'donation_voluntary_amount' => $donation,
                 'industry_amount'           => $industry,
@@ -1676,6 +1737,7 @@ class ContributionService
                     'is_main'                   => $billedId === $mainId,
                     'ratting_amount'            => 0.0,
                     'mission_amount'            => 0.0,
+                    'daily_goal_amount'         => 0.0,
                     'tax_payment_amount'        => 0.0,
                     'donation_voluntary_amount' => 0.0,
                     'industry_amount'           => 0.0,
@@ -1770,8 +1832,8 @@ class ContributionService
      *     that sneak in via withdrawal recipient = corp)
      *   NOT IN alliance_infos.alliance_id (same defensive guard for
      *     alliance banks; skipped when alliance_infos is absent)
-     *   income_total > 0 (ratting + mission + industry + tax_payment
-     *     + donation_voluntary; withdrawal_amount intentionally
+     *   income_total > 0 (ratting + mission + daily_goal + industry
+     *     + tax_payment + donation_voluntary; withdrawal_amount intentionally
      *     excluded — withdrawal is outflow, not contribution)
      *
      * `concentration` buckets the current-period eligible rows into
@@ -1842,8 +1904,8 @@ class ContributionService
     /**
      * Cache-table rows for a (corp, period) that pass every leaderboard
      * predicate. Returned as a Collection of stdClass with one extra
-     * computed field: `income_total` = ratting + mission + industry
-     * + tax_payment + donation_voluntary. Ordered by income_total desc
+     * computed field: `income_total` = ratting + mission + daily_goal
+     * + industry + tax_payment + donation_voluntary. Ordered by income_total desc
      * so the concentration buckets can take()/skip() into Top 1 /
      * Top 2-5 / Top 6-10 / rest without an additional sort.
      *
@@ -1860,6 +1922,7 @@ class ContributionService
 
         $incomeExpr = '(COALESCE(ratting_amount,0) '
             . '+ COALESCE(mission_amount,0) '
+            . '+ COALESCE(daily_goal_amount,0) '
             . '+ COALESCE(industry_amount,0) '
             . '+ COALESCE(tax_payment_amount,0) '
             . '+ COALESCE(donation_voluntary_amount,0))';
@@ -2025,8 +2088,8 @@ class ContributionService
     /**
      * Per-activity-bucket aggregate for the Director "Profit Attribution"
      * tab. Answers "where did the corp's profit come from this period?"
-     * by ranking activity buckets (ratting / mission / industry /
-     * tax_payment / donation_voluntary), not members.
+     * by ranking activity buckets (ratting / mission / daily_goal /
+     * industry / tax_payment / donation_voluntary), not members.
      *
      * Returns the same defensive-guarded view of the cache that
      * getTopContributors uses (character_id >= 90M, != corp_id) so the
@@ -2151,6 +2214,7 @@ class ContributionService
         $labels = [
             'ratting'            => 'Ratting',
             'mission'            => 'Mission',
+            'daily_goal'         => 'Daily Goals',
             'industry'           => 'Industry',
             'tax_payment'        => 'Mining Tax',
             'donation_voluntary' => 'Voluntary Donations',
@@ -2160,8 +2224,8 @@ class ContributionService
         // Bucket key set we report. Drives the [bucket => [period => total]]
         // map allocation and the iteration order.
         $bucketKeys = $mmAvailable
-            ? ['ratting', 'mission', 'industry', 'tax_payment', 'donation_voluntary']
-            : ['ratting', 'mission', 'industry', 'donation'];
+            ? ['ratting', 'mission', 'daily_goal', 'industry', 'tax_payment', 'donation_voluntary']
+            : ['ratting', 'mission', 'daily_goal', 'industry', 'donation'];
 
         $byBucketPeriod = [];
         foreach ($bucketKeys as $bucket) {
@@ -2246,6 +2310,8 @@ class ContributionService
                 . 'COUNT(DISTINCT CASE WHEN ratting_amount > 0 THEN character_id END) AS ratting_members, '
                 . 'SUM(mission_amount) AS mission_total, '
                 . 'COUNT(DISTINCT CASE WHEN mission_amount > 0 THEN character_id END) AS mission_members, '
+                . 'SUM(daily_goal_amount) AS daily_goal_total, '
+                . 'COUNT(DISTINCT CASE WHEN daily_goal_amount > 0 THEN character_id END) AS daily_goal_members, '
                 . 'SUM(industry_amount) AS industry_total, '
                 . 'COUNT(DISTINCT CASE WHEN industry_amount > 0 THEN character_id END) AS industry_members, '
                 . 'SUM(tax_payment_amount) AS tax_total, '
@@ -2263,6 +2329,10 @@ class ContributionService
             'mission' => [
                 'total'        => (float) ($row->mission_total ?? 0),
                 'member_count' => (int)   ($row->mission_members ?? 0),
+            ],
+            'daily_goal' => [
+                'total'        => (float) ($row->daily_goal_total ?? 0),
+                'member_count' => (int)   ($row->daily_goal_members ?? 0),
             ],
             'industry' => [
                 'total'        => (float) ($row->industry_total ?? 0),
@@ -2318,7 +2388,7 @@ class ContributionService
     }
 
     /**
-     * Read the four alliance-tax percentage settings. Each is a float in
+     * Read the alliance-tax percentage settings. Each is a float in
      * [0, 100] (0 means "do not apply tax for this bucket"). Stored as
      * string in corpwalletmanager_settings, parsed once per request.
      */
@@ -2327,6 +2397,7 @@ class ContributionService
         return [
             'ratting'            => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_ratting_pct', 0.0))),
             'mission'            => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_mission_pct', 0.0))),
+            'daily_goal'         => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_daily_goal_pct', 0.0))),
             'tax_payment'        => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_tax_payment_pct', 0.0))),
             'donation_voluntary' => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_donation_voluntary_pct', 0.0))),
             'industry'           => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_industry_pct', 0.0))),
@@ -2354,6 +2425,7 @@ class ContributionService
     {
         $tax = ((float) $item['ratting_amount']            * (float) $rates['ratting']            / 100.0)
              + ((float) $item['mission_amount']            * (float) $rates['mission']            / 100.0)
+             + ((float) $item['daily_goal_amount']         * (float) $rates['daily_goal']         / 100.0)
              + ((float) $item['tax_payment_amount']        * (float) $rates['tax_payment']        / 100.0)
              + ((float) $item['donation_voluntary_amount'] * (float) $rates['donation_voluntary'] / 100.0)
              + ((float) ($item['industry_amount'] ?? 0)    * (float) $rates['industry']           / 100.0);

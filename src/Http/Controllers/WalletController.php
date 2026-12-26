@@ -2078,7 +2078,7 @@ class WalletController extends Controller
      * only - and the difference is intentional.
      *
      * Income-only rule: total_amount in the response is the sum of
-     * the five positive contribution buckets (ratting + mission +
+     * the positive contribution buckets (ratting + mission + daily_goal +
      * industry + tax_payment + donation_voluntary). The withdrawal
      * bucket is still surfaced under by_bucket.withdrawal as an
      * informational field but does NOT roll into total_amount; that
@@ -2103,7 +2103,7 @@ class WalletController extends Controller
                 'alt_count'      => 0,
                 'total_amount'   => 0.0,
                 'by_bucket'      => [
-                    'ratting' => 0.0, 'mission' => 0.0, 'industry' => 0.0,
+                    'ratting' => 0.0, 'mission' => 0.0, 'daily_goal' => 0.0, 'industry' => 0.0,
                     'tax_payment' => 0.0, 'donation_voluntary' => 0.0, 'withdrawal' => 0.0,
                 ],
                 'rank'           => null,
@@ -2190,6 +2190,7 @@ class WalletController extends Controller
             // 10-alt main.
             $incomeExpr = '(COALESCE(ratting_amount,0) ' .
                 ' + COALESCE(mission_amount,0) ' .
+                ' + COALESCE(daily_goal_amount,0) ' .
                 ' + COALESCE(industry_amount,0) ' .
                 ' + COALESCE(tax_payment_amount,0) ' .
                 ' + COALESCE(donation_voluntary_amount,0))';
@@ -2203,6 +2204,7 @@ class WalletController extends Controller
                     // Current-period buckets + total (the headline strip).
                     'COALESCE(SUM(CASE WHEN period = ? THEN COALESCE(ratting_amount,0)            ELSE 0 END), 0) AS ratting, ' .
                     'COALESCE(SUM(CASE WHEN period = ? THEN COALESCE(mission_amount,0)            ELSE 0 END), 0) AS mission, ' .
+                    'COALESCE(SUM(CASE WHEN period = ? THEN COALESCE(daily_goal_amount,0)         ELSE 0 END), 0) AS daily_goal, ' .
                     'COALESCE(SUM(CASE WHEN period = ? THEN COALESCE(industry_amount,0)           ELSE 0 END), 0) AS industry, ' .
                     'COALESCE(SUM(CASE WHEN period = ? THEN COALESCE(tax_payment_amount,0)        ELSE 0 END), 0) AS tax_payment, ' .
                     'COALESCE(SUM(CASE WHEN period = ? THEN COALESCE(donation_voluntary_amount,0) ELSE 0 END), 0) AS donation_voluntary, ' .
@@ -2216,7 +2218,7 @@ class WalletController extends Controller
                     // the lifetime income (withdrawal excluded by policy).
                     'COALESCE(SUM(' . $incomeExpr . '), 0) AS lifetime_total, ' .
                     'COUNT(DISTINCT CASE WHEN ' . $incomeExpr . ' > 0 THEN period END) AS months_active',
-                    [$period, $period, $period, $period, $period, $period, $period, $priorPeriod]
+                    [$period, $period, $period, $period, $period, $period, $period, $period, $priorPeriod]
                 )
                 ->first();
 
@@ -2249,6 +2251,7 @@ class WalletController extends Controller
                 'by_bucket'      => [
                     'ratting'            => (float) ($agg->ratting ?? 0),
                     'mission'            => (float) ($agg->mission ?? 0),
+                    'daily_goal'         => (float) ($agg->daily_goal ?? 0),
                     'industry'           => (float) ($agg->industry ?? 0),
                     'tax_payment'        => (float) ($agg->tax_payment ?? 0),
                     'donation_voluntary' => (float) ($agg->donation_voluntary ?? 0),
@@ -2275,7 +2278,7 @@ class WalletController extends Controller
                 'alt_count'      => 0,
                 'total_amount'   => 0.0,
                 'by_bucket'      => [
-                    'ratting' => 0.0, 'mission' => 0.0, 'industry' => 0.0,
+                    'ratting' => 0.0, 'mission' => 0.0, 'daily_goal' => 0.0, 'industry' => 0.0,
                     'tax_payment' => 0.0, 'donation_voluntary' => 0.0, 'withdrawal' => 0.0,
                 ],
                 'rank'           => null,
@@ -3367,6 +3370,7 @@ class WalletController extends Controller
 
             $incomeExpr = '(COALESCE(ratting_amount,0) ' .
                 ' + COALESCE(mission_amount,0) ' .
+                ' + COALESCE(daily_goal_amount,0) ' .
                 ' + COALESCE(industry_amount,0) ' .
                 ' + COALESCE(tax_payment_amount,0) ' .
                 ' + COALESCE(donation_voluntary_amount,0))';

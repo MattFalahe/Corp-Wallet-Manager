@@ -1328,8 +1328,8 @@ class AnalyticsController extends Controller
     /**
      * Profit Attribution by activity for the Director view's Profit
      * Attribution tab. Returns a per-activity aggregate of the corp's
-     * contribution income for the period (ratting / mission / industry
-     * / tax_payment / donation_voluntary when MM is installed; merged
+     * contribution income for the period (ratting / mission / daily_goal
+     * / industry / tax_payment / donation_voluntary when MM is installed; merged
      * 'donation' bucket otherwise), with member counts, % of total
      * profit, average per contributing member, and trend vs the prior
      * calendar month.

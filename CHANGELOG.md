@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Compatibility: backwards compatible.** No migration. Diagnostics now needs SeAT's Administrator tick, so someone who only has `corpwalletmanager.settings` can't open it any more.
+**Compatibility: backwards compatible.** One migration runs on boot: `2026_08_01_000005` adds two columns. No contribution already counted is changed. Diagnostics now needs SeAT's Administrator tick, so someone who only has `corpwalletmanager.settings` can't open it any more.
 
 ### Added
 
+- **Daily goals count as a member's contribution.** CCP pays the corporation each time a member completes a daily goal, and those payouts were in the corporation's income but in nobody's contribution. They have a category of their own now, Daily Goals, on Top Contributors, Profit Attribution, the member's My Contribution card, the reports and the export.
+  - Only payouts that come in after the update are counted. Earlier months stay as they were, and a contributions backfill leaves them as they were too.
+  - Settings -> Alliance Tax has a rate for them, 0 until you set one.
+  - Totals go up from the update on, and so does what HR Manager shows as a member's contribution. `contribution.getCharacterSummary` gains `daily_goal_amount` and `contribution.getCharacterByCategory` gains `daily_goal`.
 - **Help and the README say how to support my work.** I'm an EVE Online Partner, and Help's Overview and the README have my creator code for the EVE Online store.
 
 ### Changed
@@ -22,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Data Export works with the Contributions section picked.** The section asked for two columns the contributions table never had, so any export that included it failed.
+- **Top Contributors fits the page in the PDF reports.** With figures in the hundreds of millions the table ran into the margin.
 
 ## [3.0.3] - Ticks and Taxes (2026-12-14)
 

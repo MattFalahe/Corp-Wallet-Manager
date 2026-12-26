@@ -925,6 +925,9 @@
                             @if(! empty($walletTrace['pre_303']))
                                 <tr><th style="padding-left:18px;">Counted as before 3.0.3</th><td>This row came in before Corp Wallet Manager 3.0.3, which reads a bounty, ESS or mission pilot from the second party and a Mining Manager tax code from the reason the member typed. It keeps how it was counted, so a contributions backfill rebuilds its month unchanged.</td></tr>
                             @endif
+                            @if(! empty($walletTrace['before_daily_goals']))
+                                <tr><th style="padding-left:18px;">Not counted</th><td>This daily goal payout came in before Corp Wallet Manager counted them. Only payouts that came in after the update are counted.</td></tr>
+                            @endif
                             <tr><th style="padding-left:18px;">MM tax-code match</th><td>{{ $walletTrace['tax_code_match'] ?? ($walletTrace['mm_installed'] ? 'No match (this entry would be voluntary, not tax)' : 'MM not installed - tax/voluntary split unavailable') }}</td></tr>
                         </tbody>
                     </table>

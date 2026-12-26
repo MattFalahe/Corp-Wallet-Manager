@@ -104,6 +104,7 @@ class AllianceTaxService
             $perBucket = [
                 'ratting'            => $periodIncome['ratting']            * ($rates['ratting']            / 100.0),
                 'mission'            => $periodIncome['mission']            * ($rates['mission']            / 100.0),
+                'daily_goal'         => $periodIncome['daily_goal']         * ($rates['daily_goal']         / 100.0),
                 'tax_payment'        => $periodIncome['tax_payment']        * ($rates['tax_payment']        / 100.0),
                 'donation_voluntary' => $periodIncome['donation_voluntary'] * ($rates['donation_voluntary'] / 100.0),
                 'industry'           => $periodIncome['industry']           * ($rates['industry']           / 100.0),
@@ -170,6 +171,7 @@ class AllianceTaxService
                 'period, ' .
                 'SUM(ratting_amount) AS ratting, ' .
                 'SUM(mission_amount) AS mission, ' .
+                'SUM(daily_goal_amount) AS daily_goal, ' .
                 'SUM(tax_payment_amount) AS tax_payment, ' .
                 'SUM(donation_voluntary_amount) AS donation_voluntary, ' .
                 'SUM(industry_amount) AS industry'
@@ -181,6 +183,7 @@ class AllianceTaxService
             $result[(string) $r->period] = [
                 'ratting'            => (float) $r->ratting,
                 'mission'            => (float) $r->mission,
+                'daily_goal'         => (float) $r->daily_goal,
                 'tax_payment'        => (float) $r->tax_payment,
                 'donation_voluntary' => (float) $r->donation_voluntary,
                 'industry'           => (float) $r->industry,
@@ -190,7 +193,7 @@ class AllianceTaxService
     }
 
     /**
-     * Range-scoped income aggregate (same five buckets incomePerPeriod
+     * Range-scoped income aggregate (same buckets incomePerPeriod
      * returns, summed across every YYYY-MM period that intersects the
      * range). Used by getExpectedAllianceTaxForRange to compute report
      * expected totals without the caller having to enumerate periods.
@@ -201,7 +204,7 @@ class AllianceTaxService
      *
      * @param  Carbon|\DateTimeInterface|string  $from
      * @param  Carbon|\DateTimeInterface|string  $to
-     * @return array{ratting:float, mission:float, tax_payment:float, donation_voluntary:float, industry:float}
+     * @return array{ratting:float, mission:float, daily_goal:float, tax_payment:float, donation_voluntary:float, industry:float}
      */
     private function incomePerRange(int $corporationId, $from, $to): array
     {
@@ -302,7 +305,7 @@ class AllianceTaxService
 
         $byBucket = [];
         $totalExpected = 0.0;
-        foreach (['ratting', 'mission', 'tax_payment', 'donation_voluntary', 'industry'] as $bucket) {
+        foreach (['ratting', 'mission', 'daily_goal', 'tax_payment', 'donation_voluntary', 'industry'] as $bucket) {
             $bucketTotal = (float) ($income[$bucket] ?? 0);
             $ratePct     = (float) ($rates[$bucket] ?? 0);
             $expected    = $bucketTotal * ($ratePct / 100.0);
@@ -560,12 +563,13 @@ class AllianceTaxService
         return $this->descriptionKeywords = $keywords;
     }
 
-    /** Read the same five alliance rates ContributionService uses. */
+    /** Read the same alliance rates ContributionService uses. */
     private function allianceTaxRates(): array
     {
         return [
             'ratting'            => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_ratting_pct', 0.0))),
             'mission'            => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_mission_pct', 0.0))),
+            'daily_goal'         => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_daily_goal_pct', 0.0))),
             'tax_payment'        => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_tax_payment_pct', 0.0))),
             'donation_voluntary' => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_donation_voluntary_pct', 0.0))),
             'industry'           => max(0.0, min(100.0, Settings::getFloatSetting('alliance_tax_industry_pct', 0.0))),
@@ -588,6 +592,7 @@ class AllianceTaxService
         return [
             'ratting'            => 0.0,
             'mission'            => 0.0,
+            'daily_goal'         => 0.0,
             'tax_payment'        => 0.0,
             'donation_voluntary' => 0.0,
             'industry'           => 0.0,

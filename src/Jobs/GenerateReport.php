@@ -1035,6 +1035,7 @@ class GenerateReport implements ShouldQueue
                         'character_name'            => $c['character_name'] ?? ('Character ' . $mainId),
                         'ratting_amount'            => 0.0,
                         'mission_amount'            => 0.0,
+                        'daily_goal_amount'         => 0.0,
                         'industry_amount'           => 0.0,
                         'tax_payment_amount'        => 0.0,
                         'donation_voluntary_amount' => 0.0,
@@ -1044,6 +1045,7 @@ class GenerateReport implements ShouldQueue
                 }
                 $aggregate[$mainId]['ratting_amount']            += (float) ($c['ratting_amount'] ?? 0);
                 $aggregate[$mainId]['mission_amount']            += (float) ($c['mission_amount'] ?? 0);
+                $aggregate[$mainId]['daily_goal_amount']         += (float) ($c['daily_goal_amount'] ?? 0);
                 $aggregate[$mainId]['industry_amount']           += (float) ($c['industry_amount'] ?? 0);
                 $aggregate[$mainId]['tax_payment_amount']        += (float) ($c['tax_payment_amount'] ?? 0);
                 $aggregate[$mainId]['donation_voluntary_amount'] += (float) ($c['donation_voluntary_amount'] ?? 0);
@@ -1086,11 +1088,13 @@ class GenerateReport implements ShouldQueue
             ->selectRaw(
                 'SUM(ratting_amount)            AS ratting_amount, ' .
                 'SUM(mission_amount)            AS mission_amount, ' .
+                'SUM(daily_goal_amount)         AS daily_goal_amount, ' .
                 'SUM(industry_amount)           AS industry_amount, ' .
                 'SUM(tax_payment_amount)        AS tax_payment_amount, ' .
                 'SUM(donation_voluntary_amount) AS donation_voluntary_amount, ' .
                 'COUNT(DISTINCT CASE WHEN ratting_amount            > 0 THEN character_id END) AS ratting_members, ' .
                 'COUNT(DISTINCT CASE WHEN mission_amount            > 0 THEN character_id END) AS mission_members, ' .
+                'COUNT(DISTINCT CASE WHEN daily_goal_amount         > 0 THEN character_id END) AS daily_goal_members, ' .
                 'COUNT(DISTINCT CASE WHEN industry_amount           > 0 THEN character_id END) AS industry_members, ' .
                 'COUNT(DISTINCT CASE WHEN tax_payment_amount        > 0 THEN character_id END) AS tax_payment_members, ' .
                 'COUNT(DISTINCT CASE WHEN donation_voluntary_amount > 0 THEN character_id END) AS donation_voluntary_members'
@@ -1101,7 +1105,7 @@ class GenerateReport implements ShouldQueue
             return [];
         }
 
-        $buckets = ['ratting', 'mission', 'industry', 'tax_payment', 'donation_voluntary'];
+        $buckets = ['ratting', 'mission', 'daily_goal', 'industry', 'tax_payment', 'donation_voluntary'];
         $total = 0.0;
         $perBucket = [];
         foreach ($buckets as $b) {
@@ -1115,8 +1119,8 @@ class GenerateReport implements ShouldQueue
 
         // Pct of contribution-side income each bucket represents. Pure
         // ratio of bucket / sum-of-buckets; not a fraction of all corp
-        // income (the other ref_types like industry_job_tax, market
-        // fees, contract movements are excluded by design).
+        // income (the other ref_types like market fees and contract
+        // movements are excluded by design).
         foreach ($buckets as $b) {
             $perBucket[$b]['pct'] = $total > 0 ? ($perBucket[$b]['amount'] / $total) * 100.0 : 0.0;
         }
