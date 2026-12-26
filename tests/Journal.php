@@ -78,6 +78,16 @@ final class Journal
         });
     }
 
+    /** The contributions table, as the plugin's own migrations make it. */
+    public function contributions(): void
+    {
+        foreach (glob(dirname(__DIR__) . '/src/database/migrations/*_contributions.php') as $file) {
+            require_once $file;
+            $class = implode('', array_map('ucfirst', explode('_', substr(basename($file, '.php'), 18))));
+            (new $class())->up();
+        }
+    }
+
     /** Store a row the way SeAT does: whatever its date, it takes the next internal_id. */
     public function store(array $row): int
     {

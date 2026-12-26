@@ -281,23 +281,12 @@ class DataExportService
             return [$header, ['No corpwalletmanager_character_contributions table present.']];
         }
 
-        $startYear = (int) $dateFrom->year;
-        $startMonth = (int) $dateFrom->month;
-        $endYear = (int) $dateTo->year;
-        $endMonth = (int) $dateTo->month;
-
         $rows = DB::table('corpwalletmanager_character_contributions')
             ->where('corporation_id', $corpId)
             ->where('character_id', '>=', 90000000) // skip NPC range defensively
             ->where('character_id', '!=', $corpId)  // skip corp-self residue
-            ->where(function ($q) use ($startYear, $startMonth, $endYear, $endMonth) {
-                $q->whereRaw('(year * 100 + month) BETWEEN ? AND ?', [
-                    $startYear * 100 + $startMonth,
-                    $endYear * 100 + $endMonth,
-                ]);
-            })
-            ->orderBy('year', 'asc')
-            ->orderBy('month', 'asc')
+            ->whereBetween('period', [$dateFrom->format('Y-m'), $dateTo->format('Y-m')])
+            ->orderBy('period', 'asc')
             ->orderBy('character_id', 'asc')
             ->get();
 
@@ -318,6 +307,7 @@ class DataExportService
 
         $data = [];
         foreach ($rows as $r) {
+            [$year, $month] = explode('-', (string) $r->period);
             $ratting    = (float) ($r->ratting_amount ?? 0);
             $mission    = (float) ($r->mission_amount ?? 0);
             $industry   = (float) ($r->industry_amount ?? 0);
@@ -330,8 +320,8 @@ class DataExportService
             $total = $ratting + $mission + $industry + $tax + $donation;
 
             $data[] = [
-                (string) ($r->year ?? ''),
-                (string) ($r->month ?? ''),
+                $year,
+                $month,
                 (string) ($r->character_id ?? ''),
                 $nameMap[$r->character_id] ?? '',
                 (string) $ratting,
