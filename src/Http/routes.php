@@ -356,18 +356,17 @@ Route::group([
         ->name('corpwalletmanager.help')
         ->middleware('can:corpwalletmanager.view');
 
-    // Admin-only diagnostic page. Intentionally NOT in the sidebar - admins
-    // navigate manually to /corp-wallet-manager/diagnostic per the
-    // diagnostic-standard convention.
-    Route::get('/diagnostic', 'DiagnosticController@index')
-        ->name('corpwalletmanager.diagnostic')
-        ->middleware('can:corpwalletmanager.settings');
+    // SeAT admins only: none of the plugin's own permissions opens
+    // Diagnostics. Plugin admins test a webhook from Settings.
+    Route::group(['middleware' => 'can:global.superuser'], function () {
+        Route::get('/diagnostic', 'DiagnosticController@index')
+            ->name('corpwalletmanager.diagnostic');
 
-    // Notification Testing tab - fire a test notification at the operator's
-    // request. Returns per-webhook delivery outcomes for in-page display.
-    Route::post('/diagnostic/fire-test-notification', 'DiagnosticController@fireTestNotification')
-        ->name('corpwalletmanager.diagnostic.fire-test')
-        ->middleware('can:corpwalletmanager.settings');
+        // Notification Testing tab - fire a test notification at the operator's
+        // request. Returns per-webhook delivery outcomes for in-page display.
+        Route::post('/diagnostic/fire-test-notification', 'DiagnosticController@fireTestNotification')
+            ->name('corpwalletmanager.diagnostic.fire-test');
+    });
 
     // Data Export CRUD (Settings -> Data Export panel).
     // Mirrors the Mining Manager bulk CSV pattern - operator-initiated

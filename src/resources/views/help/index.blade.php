@@ -427,6 +427,12 @@
 @php
     // Every NEW badge reads one key, so each release moves them in one place.
     $newBadge = '<span class="v3-badge">' . e(trans('corpwalletmanager::help.v3_badge')) . '</span>';
+
+    // Only SeAT admins can open Diagnostics, so nobody else is told to look
+    // there: a text's :diagnostics part stays empty for them.
+    $seatAdminOnly = fn (string $key): string => auth()->user()->can('global.superuser')
+        ? trans("corpwalletmanager::help.{$key}")
+        : '';
 @endphp
 <div class="corp-wallet-wrapper">
 <div class="help-wrapper">
@@ -514,12 +520,14 @@
                             {{ trans('corpwalletmanager::help.webhooks') }}
                         </a>
                     </li>
+                    @can('global.superuser')
                     <li class="nav-item">
                         <a href="#" class="nav-link" data-section="diagnostic">
                             <i class="fas fa-stethoscope"></i>
                             {{ trans('corpwalletmanager::help.diagnostic') }}
                         </a>
                     </li>
+                    @endcan
                     <li class="nav-item">
                         <a href="#" class="nav-link" data-section="integrations">
                             <i class="fas fa-plug"></i>
@@ -794,13 +802,15 @@
                 <p>{!! trans('corpwalletmanager::help.what_is_cross_plugin_body') !!}</p>
 
                 <h4>{{ trans('corpwalletmanager::help.what_is_permissions_title') }}</h4>
-                {!! trans('corpwalletmanager::help.what_is_permissions_body') !!}
+                {!! trans('corpwalletmanager::help.what_is_permissions_body', ['diagnostics' => $seatAdminOnly('what_is_permissions_diagnostics')]) !!}
 
                 <h4>{{ trans('corpwalletmanager::help.what_is_member_surface_title') }}</h4>
                 <p>{!! trans('corpwalletmanager::help.what_is_member_surface_body') !!}</p>
 
+                @can('global.superuser')
                 <h4>{{ trans('corpwalletmanager::help.what_is_diagnostic_title') }}</h4>
                 <p>{!! trans('corpwalletmanager::help.what_is_diagnostic_body') !!}</p>
+                @endcan
 
                 <div class="info-box">
                     <i class="fas fa-lightbulb"></i>
@@ -864,11 +874,13 @@
                         <h5>{{ trans('corpwalletmanager::help.kf_data_export_title') }}</h5>
                         <p>{{ trans('corpwalletmanager::help.kf_data_export_body') }}</p>
                     </div>
+                    @can('global.superuser')
                     <div class="feature-item">
                         <i class="fas fa-stethoscope"></i>
                         <h5>{{ trans('corpwalletmanager::help.kf_diagnostic_title') }}</h5>
                         <p>{{ trans('corpwalletmanager::help.kf_diagnostic_body') }}</p>
                     </div>
+                    @endcan
                     <div class="feature-item">
                         <i class="fas fa-user-shield"></i>
                         <h5>{{ trans('corpwalletmanager::help.kf_member_surface_title') }}</h5>
@@ -1080,7 +1092,7 @@
                 {!! trans('corpwalletmanager::help.contributions_buckets_list') !!}
 
                 <h4>{{ trans('corpwalletmanager::help.contributions_inter_division_title') }}</h4>
-                <p>{!! trans('corpwalletmanager::help.contributions_inter_division_desc') !!}</p>
+                <p>{!! trans('corpwalletmanager::help.contributions_inter_division_desc', ['diagnostics' => $seatAdminOnly('faq_a14_diagnostics')]) !!}</p>
 
                 <h4>{{ trans('corpwalletmanager::help.contributions_alliance_tax_title') }}</h4>
                 <p>{!! trans('corpwalletmanager::help.contributions_alliance_tax_desc') !!}</p>
@@ -1128,7 +1140,8 @@
             </div>
         </div>
 
-        {{-- Diagnostic Section (v3.0.0) --}}
+        {{-- Left out of the page for everyone else, so the search can't find it either. --}}
+        @can('global.superuser')
         <div id="diagnostic" class="help-section">
             <div class="help-card">
                 <h3>
@@ -1136,17 +1149,22 @@
                     {{ trans('corpwalletmanager::help.diagnostic_title') }}
                 </h3>
                 <p>{!! trans('corpwalletmanager::help.diagnostic_intro') !!}</p>
+                <p>
+                    <a href="{{ route('corpwalletmanager.diagnostic') }}" class="btn btn-sm btn-cwm-primary">
+                        <i class="fas fa-stethoscope"></i> {{ trans('corpwalletmanager::help.diagnostic_open') }}
+                    </a>
+                </p>
 
                 <h4>{{ trans('corpwalletmanager::help.diagnostic_tabs_title') }}</h4>
                 {!! trans('corpwalletmanager::help.diagnostic_tabs_list') !!}
 
                 <div class="info-box">
                     <i class="fas fa-info-circle"></i>
-                    <strong>Tab convention:</strong>
                     {{ trans('corpwalletmanager::help.diagnostic_tab_intro_note') }}
                 </div>
             </div>
         </div>
+        @endcan
 
         {{-- Integrations Section (v3.0.0) --}}
         <div id="integrations" class="help-section">
@@ -1173,7 +1191,7 @@
                 <p>{!! trans('corpwalletmanager::help.integrations_rm_desc') !!}</p>
 
                 <h4>{{ trans('corpwalletmanager::help.integrations_standalone_title') }}</h4>
-                <p>{!! trans('corpwalletmanager::help.integrations_standalone_desc') !!}</p>
+                <p>{!! trans('corpwalletmanager::help.integrations_standalone_desc', ['diagnostics' => $seatAdminOnly('integrations_standalone_diagnostics')]) !!}</p>
 
                 <div class="success-box">
                     <i class="fas fa-check-circle"></i>
@@ -1305,6 +1323,7 @@
                     <li>
                         <strong>{{ trans('corpwalletmanager::help.discord_step5_title') }}</strong><br>
                         {{ trans('corpwalletmanager::help.discord_step5_desc') }}
+                        {{ $seatAdminOnly('discord_step5_diagnostics') }}
                     </li>
                 </ol>
 
@@ -1556,7 +1575,7 @@
                 {!! trans('corpwalletmanager::help.division_settings_list') !!}
 
                 <h4>{{ trans('corpwalletmanager::help.report_settings') }}</h4>
-                {!! trans('corpwalletmanager::help.report_settings_list') !!}
+                {!! trans('corpwalletmanager::help.report_settings_list', ['diagnostics' => $seatAdminOnly('report_settings_diagnostics')]) !!}
 
                 <h4>{{ trans('corpwalletmanager::help.alert_settings') }}</h4>
                 {!! trans('corpwalletmanager::help.alert_settings_list') !!}
@@ -1666,7 +1685,7 @@
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>{!! trans("corpwalletmanager::help.faq_a{$i}") !!}</p>
+                        <p>{!! trans("corpwalletmanager::help.faq_a{$i}", ['diagnostics' => $seatAdminOnly("faq_a{$i}_diagnostics")]) !!}</p>
                     </div>
                 </div>
                 @endfor
@@ -1686,32 +1705,32 @@
                 
                 <h5>{{ trans('corpwalletmanager::help.issue1_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue1_desc') }}</p>
-                {!! trans('corpwalletmanager::help.issue1_solutions') !!}
+                {!! trans('corpwalletmanager::help.issue1_solutions', ['diagnostics' => $seatAdminOnly('issue1_diagnostics')]) !!}
 
                 <h5>{{ trans('corpwalletmanager::help.issue2_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue2_desc') }}</p>
-                {!! trans('corpwalletmanager::help.issue2_solutions') !!}
+                {!! trans('corpwalletmanager::help.issue2_solutions', ['diagnostics' => $seatAdminOnly('issue2_diagnostics')]) !!}
 
                 <h5>{{ trans('corpwalletmanager::help.issue3_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue3_desc') }}</p>
-                {!! trans('corpwalletmanager::help.issue3_solutions') !!}
+                {!! trans('corpwalletmanager::help.issue3_solutions', ['diagnostics' => $seatAdminOnly('issue3_diagnostics')]) !!}
 
                 <h5>{{ trans('corpwalletmanager::help.issue4_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue4_desc') }}</p>
-                {!! trans('corpwalletmanager::help.issue4_solutions') !!}
+                {!! trans('corpwalletmanager::help.issue4_solutions', ['diagnostics' => $seatAdminOnly('issue4_diagnostics')]) !!}
 
                 <h5>{{ trans('corpwalletmanager::help.issue5_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue5_desc') }}</p>
-                {!! trans('corpwalletmanager::help.issue5_solutions') !!}
+                {!! trans('corpwalletmanager::help.issue5_solutions', ['diagnostics' => $seatAdminOnly('issue5_diagnostics')]) !!}
 
                 <h5>{{ trans('corpwalletmanager::help.issue6_title') }}</h5>
                 <p>{{ trans('corpwalletmanager::help.issue6_desc') }}</p>
-                {!! trans('corpwalletmanager::help.issue6_solutions') !!}
+                {!! trans('corpwalletmanager::help.issue6_solutions', ['diagnostics' => $seatAdminOnly('issue6_diagnostics')]) !!}
 
                 <div class="info-box">
                     <i class="fas fa-life-ring"></i>
                     <strong>{{ trans('corpwalletmanager::help.need_help') }}:</strong>
-                    {!! trans('corpwalletmanager::help.support_message') !!}
+                    {!! trans('corpwalletmanager::help.support_message', ['diagnostics' => $seatAdminOnly('support_diagnostics')]) !!}
                 </div>
             </div>
         </div>

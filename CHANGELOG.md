@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Compatibility: backwards compatible.** No migration.
+**Compatibility: backwards compatible.** No migration. Diagnostics now needs SeAT's Administrator tick, so someone who only has `corpwalletmanager.settings` can't open it any more.
 
 ### Added
 
@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Diagnostics is for SeAT admins only**, the accounts with SeAT's Administrator tick, and it's in their menu now, right above Settings. `corpwalletmanager.settings` no longer opens it, and Help only mentions it to SeAT admins. Each webhook in Settings still has its test button.
+- **Help's Diagnostics page describes all nine tabs as they are.** Schedule Trace was missing, and it named checks the page never had.
 - **The latest months of the corporation journal are read much faster on a large SeAT.** The journal has no index on the pilot, so asking for one pilot's last months read every row of it, all corporations and all years. On a journal of 640,000 rows that took over three seconds, and HR Manager's member page waited for it. A read now starts at the first row SeAT stored for the months it was asked for, so it takes about half a second there. The figures are the same, rows SeAT stored late included. This covers `contribution.getCharacterEntries`, `wallet.getCorpOutflows`, `wallet.getDirectorAttribution`, `ratting.getCharacterIncome`, `ratting.getCharacterMonthly`, `ratting.getCharacterBreakdown`, and `ratting.getCorpMonthly` when it is asked for a number of months.
 
 ## [3.0.3] - Ticks and Taxes (2026-12-14)

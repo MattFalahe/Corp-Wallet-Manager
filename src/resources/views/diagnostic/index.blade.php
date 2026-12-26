@@ -336,7 +336,7 @@
     <div class="diag-header-bar">
         <div>
             <h2><i class="fas fa-stethoscope"></i> Diagnostics</h2>
-            <div class="meta">Admin-only. Not linked from the sidebar - intended for troubleshooting and smoke-testing.</div>
+            <div class="meta">For SeAT admins, for finding out why something doesn't work.</div>
         </div>
     </div>
 
@@ -1397,7 +1397,6 @@
             <p><strong>Heads up:</strong> this fires the real webhook URL with a single attempt (no retry on 5xx). Subscriber selection mirrors live delivery: a webhook receives the test only if it is enabled AND has the matching <code>notify_$category</code> flag set AND its scope (global or a specific corp) matches the chosen target.</p>
         </div>
 
-        @can('corpwalletmanager.settings')
         <form method="POST" action="{{ route('corpwalletmanager.diagnostic.fire-test') }}" class="diag-trace-form">
             @csrf
             <div>
@@ -1429,13 +1428,6 @@
                 </button>
             </div>
         </form>
-        @else
-        <div class="diag-section">
-            <div class="diag-section-body" style="padding: 1.5rem; color:#fbbf24;">
-                You do not have the <code>corpwalletmanager.settings</code> permission required to fire test notifications.
-            </div>
-        </div>
-        @endcan
 
         @php $nt = $notificationTest ?? ['state' => 'idle']; @endphp
 

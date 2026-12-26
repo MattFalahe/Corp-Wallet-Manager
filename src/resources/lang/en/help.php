@@ -20,7 +20,7 @@ return [
     'member_view' => 'Member View',
     'contributions' => 'Contributions & Tax',
     'webhooks' => 'Discord Webhooks',
-    'diagnostic' => 'Diagnostic',
+    'diagnostic' => 'Diagnostics',
     'integrations' => 'Integrations',
     'faq' => 'FAQ',
     'troubleshooting' => 'Troubleshooting',
@@ -194,15 +194,18 @@ return [
         <li><code>corpwalletmanager.view</code> &mdash; baseline plugin access (required by every CWM page).</li>
         <li><code>corpwalletmanager.director_view</code> &mdash; the full Director view with every tab, charts, and report generation.</li>
         <li><code>corpwalletmanager.member_view</code> &mdash; the simplified Member view (no sensitive financial detail; configurable per-section toggles via Settings).</li>
-        <li><code>corpwalletmanager.settings</code> &mdash; Settings page, Data Export, and the Diagnostic page (admin / director only).</li>
+        <li><code>corpwalletmanager.settings</code> &mdash; Settings page and Data Export (admin / director only).</li>
+        :diagnostics
     </ul>
     <p>Permissions are managed through SeAT\'s standard role system. CEO + Director on a tracked corp get an implicit shortcut to the director surface; everyone else needs the explicit permission grant.</p>',
+
+    'what_is_permissions_diagnostics' => '<li><strong>SeAT admin</strong> &mdash; not a permission you can give: it\'s the Administrator tick on a SeAT account. It opens everything, and only it opens Diagnostics. Nobody else sees that page, or this line.</li>',
 
     'what_is_member_surface_title' => 'Member Page Personal Surface',
     'what_is_member_surface_body'  => 'Members log in and see a personal angle alongside the corp-wide health and goals: My Contribution (their own monthly contribution rolled up across every alt they have in the corp, with rank, percentile, lifetime, months active, and a per-bucket sparkline), a Top Contributors leaderboard with the privacy mode the operator picked, an optional My Tax Compliance card when Mining Manager is installed, and a My Milestones card walking the lifetime ladder. <strong>Three leaderboard privacy modes</strong> let operators decide how transparent the corp is: <em>ISK Visible</em> shows actual contribution amounts (best for transparent corps), <em>Percentage</em> shows each contributor\'s share as a percentage of corp total (less revealing than raw ISK), and <em>Rank Only</em> shows ranks and names but no amounts at all (most private, useful for big corps). The mode is enforced server-side, so a member opening devtools cannot reveal hidden values. The viewer\'s own row is always highlighted in the leaderboard, and if they sit outside the top N a separator and a pinned row at the bottom always show their position. Five operator toggles in Settings -> Member View control which of the four new surfaces each corp\'s members actually see, plus the leaderboard size (Top 5 / 10 / 20) and the privacy mode itself.',
 
-    'what_is_diagnostic_title' => 'Diagnostic Page',
-    'what_is_diagnostic_body'  => 'A new admin-only surface at <code>/corp-wallet-manager/diagnostic</code> (gated by <code>corpwalletmanager.settings</code>, intentionally NOT in the sidebar per the suite\'s diagnostic-standard convention). Eight tabs cover the universal Tier-1 set (Health Checks / Master Test / System Validation / Settings Health / Data Integrity) plus three CWM-specific tabs: Wallet Trace (walks one journal row through the full classify -> alert -> publish pipeline), Donation Audit (batch view of every <code>player_donation</code> row in a corp + month with the classifier\'s bucket decision and the MM-link shown side-by-side), and Notification Testing (fire test webhook deliveries on demand). The default landing tab is always Health Checks.',
+    'what_is_diagnostic_title' => 'Diagnostics',
+    'what_is_diagnostic_body'  => 'For finding out why something doesn\'t work. It\'s in the menu above Settings, for SeAT admins only. Five tabs check the plugin itself (Health Checks, Master Test, System Validation, Settings Health, Data Integrity) and four follow one thing through it: Wallet Trace a journal row, Donation Audit a month of donations, Schedule Trace a scheduled report, and Notification Testing a test message to Discord. <a href="#diagnostic" data-goto="diagnostic">What each tab is for</a>.',
 
     'what_is_key_benefit_title' => 'Key Benefit',
     'what_is_key_benefit_body'  => 'Directors stop pulling weekly summaries by hand. The data model + scheduling + Discord delivery + report differentiation combine so that the regular review cadences (morning pulse, Monday summary, month-end close, quarterly board pack, annual retrospective) land in the right channels at the right times with the right shape, automatically.',
@@ -239,8 +242,8 @@ return [
     'kf_data_export_title' => 'Data Export',
     'kf_data_export_body'  => 'Settings -> Data Export. Pick sections (journal / contributions / reports / alerts / anomaly state) + date range + format (ZIP of CSVs or single multi-section CSV). Queued generation, signed download URLs valid for 24h. Recent exports table.',
 
-    'kf_diagnostic_title' => 'Diagnostic Surface',
-    'kf_diagnostic_body'  => 'Eight-tab admin diagnostic page. Wallet Trace walks a journal row through the pipeline, Donation Audit batch-displays player_donation classification decisions, Notification Testing fires test webhook deliveries on demand.',
+    'kf_diagnostic_title' => 'Diagnostics',
+    'kf_diagnostic_body'  => 'For SeAT admins, in the menu above Settings. Health checks for the plugin, plus Wallet Trace for one journal row, Donation Audit for a month of donations, Schedule Trace for a scheduled report and Notification Testing for test messages to Discord.',
 
     'kf_member_surface_title' => 'Member Page Personal Surface',
     'kf_member_surface_body'  => 'The member view opens with a My Contribution card (headline ISK, rank, percentile, lifetime, per-bucket sparkline), a Top Contributors leaderboard with the privacy mode the operator picked, a My Tax Compliance card when Mining Manager is installed, and a My Milestones card walking the lifetime ladder. Three leaderboard privacy modes: ISK Visible (raw amounts), Percentage (share of corp total, less revealing than raw ISK), Rank Only (names and ranks but no amounts). The mode is enforced server-side, so a curious member cannot reveal hidden values via devtools.',
@@ -634,7 +637,8 @@ GROUP BY corporation_id, prediction_method;',
     'discord_step4_title' => 'Pick Subscriptions',
     'discord_step4_desc' => 'Tick which reports (Weekly / Monthly / On-Demand) and which alerts (Large Transfer / Low Balance / Contribution Drop / Unusual Recipient) this webhook should receive. A single corp can have multiple webhooks subscribed to different categories (e.g. one channel for reports, another for alerts).',
     'discord_step5_title' => 'Test Delivery',
-    'discord_step5_desc' => 'After saving, use the Test button on the webhook row to fire a sample delivery. For per-category test deliveries, the Diagnostic page (admin-only) has a Notification Testing tab that lets you fire any alert category against any subscribed webhook without waiting for a real trigger.',
+    'discord_step5_desc' => 'After saving, use the Test button on the webhook row to fire a sample delivery.',
+    'discord_step5_diagnostics' => 'To send a test for one category, use Notification Testing in Diagnostics: it reaches every webhook subscribed to that category without waiting for a real trigger.',
 
     'report_automation' => 'Report Automation',
     'report_automation_intro' => 'Automated reports are operator-configurable per corporation and per cadence from Settings &rarr; Scheduled Reports. The dispatcher cron checks every 5 minutes for due schedules, so a schedule set for 03:00 fires within a 5-minute window of 03:00. All schedule times are UTC.',
@@ -874,11 +878,12 @@ GROUP BY corporation_id, prediction_method;',
         <li><strong>Aggregate Division Data:</strong> Include division data in main corporation totals and reports.</li>
     </ul>',
 
+    'report_settings_diagnostics' => 'To send a test for one category (large transfer, contribution drop and so on), use Notification Testing in Diagnostics.',
     'report_settings' => 'Report Settings (in Settings &rarr; Discord Webhooks)',
     'report_settings_list' => '<ul>
         <li><strong>Discord Webhooks panel:</strong> All Discord delivery is now managed under Settings &rarr; Discord Webhooks. Add any number of webhooks, each optionally scoped to a single corporation, each with its own role mention, each choosing which report types (Weekly / Monthly / On-Demand) and which alert types (Large Transfer / Low Balance / Contribution Drop / Unusual Recipient) it receives.</li>
         <li><strong>Per-Webhook Delivery Health:</strong> Each webhook tracks success and failure counts plus the last error, shown as a percentage on the webhook list (green &geq; 90%, yellow &geq; 70%, red below).</li>
-        <li><strong>Test button per row:</strong> Fires a sample delivery to the saved URL. For per-category test deliveries (large transfer, contribution drop, etc) use the Diagnostic page Notification Testing tab.</li>
+        <li><strong>Test button per row:</strong> Fires a sample delivery to the saved URL. :diagnostics</li>
         <li><strong>Notification Routing</strong> (Settings &rarr; Notification Routing): Read-only map of every category, the webhooks routing it, and the resolved role pill. Flags categories with no enabled subscriber.</li>
         <li><strong>Scheduled cadence:</strong> Configured per (corporation, cadence) under Settings &rarr; Scheduled Reports. The dispatcher cron checks every 5 minutes for due schedules. First-install defaults seed weekly (Monday 03:30 UTC) + monthly (day 1 at 03:00 UTC) rows for every corp with wallet history. Quarterly + Annual cadences are available too.</li>
     </ul>',
@@ -1041,7 +1046,8 @@ GROUP BY corporation_id, prediction_method;',
     'faq_q9' => 'How far back can I backfill data?',
     'faq_a9' => 'ESI provides up to 3 months of wallet journal data. For older data, the plugin uses wallet journal entries already stored in your SeAT database from normal operation.',
     'faq_q10' => 'What permissions do I need?',
-    'faq_a10' => 'Directors need <code>corpwalletmanager.director_view</code> for the full director view. Members need <code>corpwalletmanager.member_view</code> for the Member View. Settings + Diagnostic pages require <code>corpwalletmanager.settings</code> (admin-only). Permissions are managed through SeAT\'s role system.',
+    'faq_a10' => 'Directors need <code>corpwalletmanager.director_view</code> for the full director view. Members need <code>corpwalletmanager.member_view</code> for the Member View. Settings and Data Export need <code>corpwalletmanager.settings</code> (admin-only). Permissions are managed through SeAT\'s role system. :diagnostics',
+    'faq_a10_diagnostics' => 'Diagnostics is for SeAT admins only, the accounts with the Administrator tick; no permission opens it.',
     'faq_q11' => 'Why do some IDs show as "Unknown" on Top Contributors or Alliance Tax?',
     'faq_a11' => 'CWM resolves names through a layered pipeline: <code>character_infos</code> &rarr; <code>corporation_infos</code> &rarr; <code>alliance_infos</code> &rarr; <code>universe_names</code> &rarr; ESI /universe/names/. If a name still shows unresolved, it usually means the party is external to your corp and SeAT has never synced it. The ESI fallback runs synchronously on first lookup and writes back into <code>universe_names</code> so the next lookup is free. NPC range IDs (under 90M) are deliberately not resolved as ratters thanks to the bounty / mission attribution fix.',
     'faq_q12' => 'Why doesn\'t HR Manager see my milestone events?',
@@ -1049,7 +1055,8 @@ GROUP BY corporation_id, prediction_method;',
     'faq_q13' => 'Where did Corp Withdrawal go in the expense breakdown?',
     'faq_a13' => 'v3.0.0 splits alliance tax out of the <code>corporation_account_withdrawal</code> bucket on expense breakdowns. Any outgoing row matching the recipient party IDs or description keywords configured in Settings &rarr; Alliance Tax now appears under a dedicated Alliance Tax line, so the remaining Corp Withdrawal line is no longer inflated by remits. The Alliance Tax tab on the Director view shows the reconciliation in full.',
     'faq_q14' => 'How does inter-division transfer filtering work?',
-    'faq_a14' => 'ISK moved between divisions of the same corp (rows where both <code>first_party_id</code> and <code>second_party_id</code> equal the corp id) is filtered out plugin-wide via a shared <code>JournalFilters::excludeInternalTransfers</code> helper. It applies to every chart, backfill, prediction model, scheduled report, alert scan, and member-facing aggregate. Without the filter, income and expense were each double-counted by the transfer amount even though the pair netted to zero on balance. Diagnostic &rarr; Wallet Trace shows the filter decision per row.',
+    'faq_a14' => 'ISK moved between divisions of the same corp (rows where both <code>first_party_id</code> and <code>second_party_id</code> equal the corp id) is filtered out plugin-wide via a shared <code>JournalFilters::excludeInternalTransfers</code> helper. It applies to every chart, backfill, prediction model, scheduled report, alert scan, and member-facing aggregate. Without the filter, income and expense were each double-counted by the transfer amount even though the pair netted to zero on balance. :diagnostics',
+    'faq_a14_diagnostics' => 'Diagnostics &rarr; Wallet Trace says for a journal row whether it was left out.',
     'faq_q15' => 'I upgraded from v2 but the namespace rename broke something. What do I do?',
     'faq_a15' => 'Queued background jobs in Redis serialise their PHP class FQN, so any in-flight v2 job (e.g. <code>Seat\\CorpWalletManager\\Jobs\\...</code>) cannot deserialise after the v3 rename to <code>CorpWalletManager\\Jobs\\...</code>. For standard SeAT Docker stacks, run <code>docker compose -f docker-compose.yml -f docker-compose.mariadb.yml -f docker-compose.traefik.yml down && docker compose -f docker-compose.yml -f docker-compose.mariadb.yml -f docker-compose.traefik.yml up -d</code> (the default Redis container has no persistent volume so this clears queue + cache + sessions in one shot). a plain restart is NOT sufficient because it pauses containers without destroying them. The database is unaffected; only the Redis-resident state needs clearing.',
 
@@ -1063,57 +1070,69 @@ GROUP BY corporation_id, prediction_method;',
     'issue1_desc' => 'If your balance appears frozen or outdated:',
     'issue1_solutions' => '<ul>
         <li>Verify the corporation is selected in Settings &rarr; General.</li>
-        <li>Open Diagnostic &rarr; Health Checks and review the Job Status section for the last run timestamp of <code>update-hourly</code>.</li>
+        :diagnostics
         <li>Manually trigger an update from Settings &rarr; Maintenance &rarr; Wallet Backfill (or run <code>php artisan corpwalletmanager:update-hourly</code> for the selected corp).</li>
-        <li>Open Diagnostic &rarr; System Validation to confirm CWM\'s ESI token / scope situation.</li>
     </ul>',
+    'issue1_diagnostics' => '<li>Open Diagnostics &rarr; Health Checks. Recent job activity says when a job last ran, and Wallet journal data how old the newest entry SeAT holds is.</li>',
 
     'issue2_title' => 'Predictions Not Generating',
     'issue2_desc' => 'If predictions are missing or outdated:',
     'issue2_solutions' => '<ul>
-        <li>Ensure you have at least 2 months of balance data (Diagnostic &rarr; Data Integrity shows row counts per table).</li>
+        <li>Ensure you have at least 2 months of balance data. :diagnostics</li>
         <li>Check that predictions are enabled in Settings &rarr; General.</li>
         <li>Manually trigger predictions from Settings &rarr; Maintenance &rarr; Compute Predictions (or run <code>php artisan corpwalletmanager:compute-predictions --force</code>).</li>
         <li>Run the integrity check: <code>php artisan corpwalletmanager:integrity-check --detailed</code>.</li>
     </ul>',
+
+    'issue2_diagnostics' => 'Diagnostics &rarr; Data Integrity shows how many rows each table holds.',
 
     'issue3_title' => 'Reports or Alerts Not Reaching Discord',
     'issue3_desc' => 'If Discord deliveries fail or simply do not arrive:',
     'issue3_solutions' => '<ul>
         <li>Open Settings &rarr; Discord Webhooks and confirm the webhook is <em>Enabled</em> and subscribed to the category you expect (Health column shows last-known success %).</li>
         <li>Open Settings &rarr; Notification Routing and confirm a webhook actually routes the category. The map flags categories with no enabled subscriber.</li>
-        <li>Open Diagnostic &rarr; Notification Testing and fire a test delivery for the category against the corp. The result shows per-webhook outcomes with Discord\'s HTTP detail.</li>
+        <li>Press the test button (the paper plane) on the webhook\'s row in Settings &rarr; Discord Webhooks. If the sample message doesn\'t arrive, the problem is the webhook or the channel, not the category.</li>
+        :diagnostics
         <li>Hover the warning icon next to the webhook\'s health pill to see the last delivery error.</li>
         <li>Verify the Discord channel allows webhook posts and the webhook URL has not been rotated in Discord (rotating revokes the URL).</li>
         <li>If the webhook says <em>URL has to be entered again</em>, its stored URL can no longer be decrypted, because SeAT\'s APP_KEY changed or the database came from another server. Edit the webhook and paste the URL again.</li>
     </ul>',
 
+    'issue3_diagnostics' => '<li>Open Diagnostics &rarr; Notification Testing and fire a test delivery for the category against the corp. The result shows per-webhook outcomes with Discord\'s HTTP detail.</li>',
+
     'issue4_title' => 'Top Contributors Shows Unknown / NPC IDs',
     'issue4_desc' => 'If contributors render as bare IDs (e.g. "1000125") or NPC faction names:',
     'issue4_solutions' => '<ul>
         <li>v3.0.0 fixes bounty / mission attribution to use <code>context_id</code> (the real character) instead of <code>first_party_id</code> (which CCP fills with the NPC faction id). Run Settings &rarr; Maintenance &rarr; Backfill Contributions with 6 months selected to replay the classifier over historical rows. The forward-only cleanup migration also removes pre-v3 bad rows from the cache.</li>
-        <li>If a row still shows an unresolved ID, open Diagnostic &rarr; Wallet Trace and paste the journal id. The trace walks the row through every step of the classify pipeline and shows the name-resolver fallback chain (character_infos &rarr; corporation_infos &rarr; alliance_infos &rarr; universe_names &rarr; ESI /universe/names/).</li>
+        :diagnostics
         <li>External players using your corp infrastructure (industry tax payers not currently affiliated to your corp) intentionally do NOT appear on Top Contributors; they show in the income / breakdown views as corp revenue but stay off the per-member leaderboard.</li>
     </ul>',
+
+    'issue4_diagnostics' => '<li>If a row still shows an unresolved ID, open Diagnostics &rarr; Wallet Trace and paste the journal id. The trace walks the row through every step of the classify pipeline and names its parties (character_infos &rarr; corporation_infos &rarr; alliance_infos &rarr; universe_names &rarr; ESI /universe/names/).</li>',
 
     'issue5_title' => 'Tax Payment Column Hidden on Top Contributors',
     'issue5_desc' => 'If the Tax Payment column does not appear:',
     'issue5_solutions' => '<ul>
         <li>The Tax Payment and Voluntary Donation columns only render when Mining Manager is installed and active. Without MM, donations still count toward Total but are not shown as a separate column (CCP exposes no distinction between tax payments and voluntary gifts; only MM provides the signal).</li>
         <li>If MM is installed but the column shows zeros, run Settings &rarr; Maintenance &rarr; Backfill Contributions so historical donations get re-classified using MM\'s <code>mining_taxes.transaction_id</code> linkage.</li>
-        <li>Open Diagnostic &rarr; Donation Audit to see batch view of every <code>player_donation</code> row with the classifier\'s bucket decision and whether MM linked it. Rows flagged "suspect" are voluntary-bucketed donations whose reason or description hints at tax that MM has not linked.</li>
+        :diagnostics
     </ul>',
+
+    'issue5_diagnostics' => '<li>Open Diagnostics &rarr; Donation Audit to see every <code>player_donation</code> row of a month with the classifier\'s bucket decision and whether MM linked it. Rows flagged "suspect" are voluntary-bucketed donations whose reason or description hints at tax that MM has not linked.</li>',
 
     'issue6_title' => 'HR Manager Does Not See My Milestones',
     'issue6_desc' => 'If HR Manager\'s member profile does not show CWM milestone events:',
     'issue6_solutions' => '<ul>
         <li>Manager Core MUST be installed and active. The milestone events (<code>member.contribution.stalled</code>, <code>member.contribution.milestone</code>, <code>member.tax.compliance_dropped</code>) are published to MC\'s EventBus, which HR subscribes to. Without MC, milestones are still tracked locally in <code>corpwalletmanager_member_milestone_state</code> so they auto-fire the moment MC is installed without a backfill.</li>
         <li>Each milestone publishes exactly once per state transition. If a member has already crossed the 1B rung, the 1B event has already fired; the 5B event fires when they cross that next.</li>
-        <li>Confirm CWM &rarr; Diagnostic &rarr; System Validation reports MC as detected.</li>
+        <li><a href="#plugins" data-goto="plugins">Plugins &amp; Ecosystem</a> says whether this server has Manager Core and HR Manager.</li>
+        :diagnostics
     </ul>',
+    'issue6_diagnostics' => '<li>Diagnostics &rarr; System Validation says whether Manager Core answers.</li>',
 
     'need_help' => 'Need Help',
-    'support_message' => 'If you can\'t resolve your issue, open an issue at <a href="https://github.com/MattFalahe/Corp-Wallet-Manager/issues">github.com/MattFalahe/Corp-Wallet-Manager/issues</a> with the Diagnostic page screenshot and steps to reproduce. Direct contact: <a href="mailto:mattfalahe@gmail.com">mattfalahe@gmail.com</a> or the SeAT Discord (<a href="https://discord.gg/azquy29nqs">discord.gg/azquy29nqs</a>).',
+    'support_diagnostics' => 'A screenshot of Diagnostics helps.',
+    'support_message' => 'If you can\'t resolve your issue, open an issue at <a href="https://github.com/MattFalahe/Corp-Wallet-Manager/issues">github.com/MattFalahe/Corp-Wallet-Manager/issues</a> with the steps to reproduce. :diagnostics Direct contact: <a href="mailto:mattfalahe@gmail.com">mattfalahe@gmail.com</a> or the SeAT Discord (<a href="https://discord.gg/azquy29nqs">discord.gg/azquy29nqs</a>).',
 
     // ============================================================
     // Contributions & Tax (v3.0.0)
@@ -1130,7 +1149,7 @@ GROUP BY corporation_id, prediction_method;',
         <li><strong>Withdrawal:</strong> Outgoing <code>corporation_account_withdrawal</code> rows. Used by HR via the <code>wallet.getCorpOutflows</code> capability for net-position analysis.</li>
     </ul>',
     'contributions_inter_division_title' => 'Inter-Division Transfer Filtering',
-    'contributions_inter_division_desc' => 'ISK moved between divisions of the same corp (rows where both <code>first_party_id</code> and <code>second_party_id</code> equal the corp id) is filtered out plugin-wide via the shared <code>JournalFilters::excludeInternalTransfers</code> helper. The pair always netted to zero on balance, but income / expense / breakdown / per-division numbers were inflated by the transfer amount. The filter applies to every chart, backfill, prediction model, scheduled report, alert scan, and member-facing aggregate. Diagnostic &rarr; Wallet Trace shows the filter decision per row.',
+    'contributions_inter_division_desc' => 'ISK moved between divisions of the same corp (rows where both <code>first_party_id</code> and <code>second_party_id</code> equal the corp id) is filtered out plugin-wide via the shared <code>JournalFilters::excludeInternalTransfers</code> helper. The pair always netted to zero on balance, but income / expense / breakdown / per-division numbers were inflated by the transfer amount. The filter applies to every chart, backfill, prediction model, scheduled report, alert scan, and member-facing aggregate. :diagnostics',
     'contributions_alliance_tax_title' => 'Alliance Tax',
     'contributions_alliance_tax_desc' => 'Settings &rarr; Alliance Tax exposes five per-bucket rate knobs (Ratting / Mission / Tax Payment / Voluntary Donation / Industry, all default 0). Operators identify alliance remits via two complementary match rules: recipient party IDs (the alliance master character, holding corp, or alliance entity itself) and / or description keywords (a distinctive memo string like <code>MINC-TAX</code>). Rules are OR-combined. The Alliance Tax tab on the Director view shows expected vs actual side-by-side over the trailing 3 / 6 / 12 months. With all rates at 0 the columns / tab hide so corps not in an alliance see no UI churn.',
     'contributions_main_grouping_title' => 'Main-Character Grouping',
@@ -1161,22 +1180,24 @@ GROUP BY corporation_id, prediction_method;',
     'webhooks_event_bus_desc' => 'When Manager Core is installed, every alert is ALSO published to MC\'s cross-plugin EventBus so other plugins can subscribe. Topics: <code>wallet.transaction_detected</code>, <code>wallet.balance_low</code>, <code>member.contribution.drop_detected</code>, <code>wallet.unusual_recipient_detected</code>. Plus three milestone events from the contribution tracker: <code>member.contribution.stalled</code>, <code>member.contribution.milestone</code> (ladder: 1B / 5B / 10B / 25B / 50B / 100B), <code>member.tax.compliance_dropped</code>. All MC publishing is <code>class_exists</code>-guarded so CWM standalone is a complete no-op.',
 
     // ============================================================
-    // Diagnostic Page (v3.0.0)
+    // Diagnostics, shown to SeAT admins only
     // ============================================================
-    'diagnostic_title' => 'Diagnostic Page (v3.0.0)',
-    'diagnostic_intro' => 'A new admin-only diagnostic surface at <code>/corp-wallet-manager/diagnostic</code> (gated by <code>corpwalletmanager.settings</code>, intentionally NOT in the sidebar per the suite\'s diagnostic-standard convention). A summary banner at the top shows OK / Warnings / Errors counts with Reload + Force refresh buttons (Force refresh busts the cached check results). Heavy check results cache for 30-60s so re-opening a tab is fast.',
-    'diagnostic_tabs_title' => 'Tabs',
+    'diagnostic_title' => 'Diagnostics',
+    'diagnostic_intro' => 'For finding out why something doesn\'t work. It changes no setting and no figure; the only thing it sends is a test message, when you press the button for it. It\'s in the menu above Settings, at <code>/corp-wallet-manager/diagnostic</code>. Only SeAT admins see it and can open it, <code>corpwalletmanager.settings</code> is not enough. That goes for this page of Help too.',
+    'diagnostic_open' => 'Open Diagnostics',
+    'diagnostic_tabs_title' => 'What each tab is for',
     'diagnostic_tabs_list' => '<ul>
-        <li><strong>Health Checks:</strong> Tier-1 universal - schedule health, queue depth, ESI rate-limit signal, recent job error counts, recent webhook delivery errors. The default landing tab.</li>
-        <li><strong>Master Test:</strong> Tier-1 universal - runs every other tab in sequence and rolls up a single pass / fail.</li>
-        <li><strong>System Validation:</strong> Tier-1 universal - companion plugin detection (Manager Core / Mining Manager / HR Manager / Buyback Manager), PluginBridge capability registration, PHP / Composer version sanity checks, and an SDE (<code>mapDenormalize</code>) readiness check, which is what the Planetary Tax tab needs to resolve each customs-tax row to its solar system.</li>
-        <li><strong>Settings Health:</strong> Tier-1 universal - confirms required settings have values, alert thresholds default to 0 are flagged as disabled.</li>
-        <li><strong>Data Integrity:</strong> Tier-1 universal - table row counts, duplicate detection, orphaned predictions, missing corp references.</li>
-        <li><strong>Wallet Trace:</strong> CWM-specific (Tier 3) - paste a journal id and the trace walks the row through every step: corp / division resolve, ref_type classify, party / context resolve via the entity-name fallback chain, alert decision (would-trigger / would-not), filter decision (inter-division transfer flagged with callout).</li>
-        <li><strong>Donation Audit</strong> (v3.0.0): Batch view of every <code>player_donation</code> row in a corp + month with the classifier\'s bucket decision and the MM tax-code linkage shown side-by-side. The MM Linked column shows whether <code>mining_taxes.transaction_id</code> matched. Rows that went to <code>donation_voluntary</code> while their reason or description hints at tax are flagged "suspect" for operator review. Click a journal id to jump to that row in Wallet Trace.</li>
-        <li><strong>Notification Testing</strong> (v3.0.0): Tier-2 conditional - fire test webhook deliveries on demand without waiting for a real trigger. Category dropdown + corporation dropdown. Per-webhook delivery outcomes shown with success / failure status, Discord HTTP detail, and the resolved role pill. Uses the same <code>WebhookService</code> code path as real notifications.</li>
+        <li><strong>Health Checks:</strong> the plugin\'s tables, SeAT\'s tables, scheduled commands, webhooks, alert thresholds, the contribution cache, the wallet journal, the other plugins and when a job last ran. The page opens here.</li>
+        <li><strong>Master Test:</strong> every health check, plus the classifier tried on the newest journal row, the last report, and how many rows of the last 7 days would cross the large-transaction threshold.</li>
+        <li><strong>System Validation:</strong> whether the schedules are the expected ones, permissions are assigned to roles, webhook URLs can be read and look right, the hourly jobs have run, and the SDE (<code>mapDenormalize</code>) that Planetary Tax needs is there. It also says which other plugins it finds.</li>
+        <li><strong>Settings Health:</strong> every saved setting with its value, by category.</li>
+        <li><strong>Data Integrity:</strong> how many rows each table holds, webhook deliveries, every report schedule with its last run, the personal wallet aggregates, and the alerts still open.</li>
+        <li><strong>Wallet Trace:</strong> give it a journal id and it walks the row through every step: corporation and division, classification, parties, whether it was left out as an inter-division transfer, and whether it would alert.</li>
+        <li><strong>Donation Audit:</strong> every <code>player_donation</code> row of a corporation and month, with the classifier\'s bucket and whether <code>mining_taxes.transaction_id</code> matched. A voluntary donation whose reason or description hints at tax is flagged "suspect". Click a journal id to open it in Wallet Trace.</li>
+        <li><strong>Schedule Trace:</strong> pick a corporation and a report type to see the next run, how the last one went, the period it covers and which webhooks would get it.</li>
+        <li><strong>Notification Testing:</strong> sends a test message for one category to every webhook subscribed to it, and shows how each delivery went. Settings has a Test button on each webhook too.</li>
     </ul>',
-    'diagnostic_tab_intro_note' => 'Every tab opens with a mandatory intro box explaining purpose, when to use it, and any heads-up. The default landing tab is always Health Checks (no localStorage restore).',
+    'diagnostic_tab_intro_note' => 'Every tab opens with a box saying what it does, when to use it and what to watch out for. Some results are kept for up to a minute, and Force refresh works them out again.',
 
     // ============================================================
     // Plugin Integrations (v3.0.0)
@@ -1200,8 +1221,9 @@ GROUP BY corporation_id, prediction_method;',
     'integrations_hr_desc' => 'HR Manager consumes the PluginBridge capabilities to assemble per-member assessments and subscribes to the 3 milestone events for the member profile timeline. HR composes whatever combination of CWM + MM is installed: with both, HR sees full income / contribution / tax signals; with CWM only, HR\'s "tax signal" branch reports unavailable; with MM only, HR loses the contribution analytics but keeps the MM income signal. State for milestone events is tracked in <code>corpwalletmanager_member_milestone_state</code> so each transition publishes exactly once across the whole event lifetime.',
     'integrations_rm_title' => 'Ratting Manager',
     'integrations_rm_desc' => 'With Ratting Manager 1.0.1 or newer and Manager Core installed, CWM reads Ratting Manager through the Plugin Bridge (<code>ratting.getPlayerSummary</code>, <code>ratting.getCorpRatters</code>, <code>ratting.getCorpGoneQuiet</code>) for the corporations it tracks. Members get the My Ratting card on My Contribution, directors get the Expected Cut vs Landed table on Profit Attribution, and a Member Contribution Drop alert says when the member is on Ratting Manager\'s Gone quiet list (<code>member.contribution.drop_detected</code> carries <code>ratting_gone_quiet</code> and <code>ratting_last_tick</code>). Ratting Manager counts what pilots received from ESS, and the ratting of characters SeAT holds no wallet token for, which CWM\'s own journal reading leaves out. For a corporation it does not track, or without either plugin, none of this shows.',
+    'integrations_standalone_diagnostics' => 'Diagnostics &rarr; System Validation lists the plugins it doesn\'t find as "Not installed".',
     'integrations_standalone_title' => 'Standalone Mode',
-    'integrations_standalone_desc' => 'Without any companion plugins, CWM still delivers everything except the integration-specific features: Top Contributors works but the Tax Payment column hides, the milestone events still track state locally (auto-fire the moment MC is installed), Discord webhooks deliver normally, the Diagnostic page shows System Validation reporting MC / MM / HR as "Not detected". No composer dependency exists between CWM and any companion plugin; the runtime detection is <code>class_exists</code>-guarded.',
+    'integrations_standalone_desc' => 'Without any companion plugins, CWM still delivers everything except the integration-specific features: Top Contributors works but the Tax Payment column hides, the milestone events still track state locally (auto-fire the moment MC is installed), Discord webhooks deliver normally. :diagnostics No composer dependency exists between CWM and any companion plugin; the runtime detection is <code>class_exists</code>-guarded.',
 
     // Misc
     'dashboard' => 'Dashboard',

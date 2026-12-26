@@ -19,10 +19,8 @@ use CorpWalletManager\Services\DiscordRoleResolver;
 use CorpWalletManager\Services\WebhookService;
 
 /**
- * Admin-only diagnostic page for Corp Wallet Manager.
- *
- * Reachable at /corp-wallet-manager/diagnostic; intentionally NOT linked
- * from the sidebar (operators navigate manually). Every check is read-only.
+ * Diagnostics, for SeAT admins only: they alone see it in the sidebar and in
+ * Help. Every check is read-only.
  * Mirrors the suite-wide diagnostic standard: Health Checks landing tab,
  * Master Test smoke runner, System Validation / Settings Health / Data
  * Integrity for the rest of Tier 1, plus a CWM-specific Wallet Trace tab
@@ -1629,7 +1627,7 @@ class DiagnosticController extends Controller
      * session so the Notification Testing tab can render them on the next
      * page load.
      *
-     * Auth: corpwalletmanager.settings via the route middleware.
+     * Auth: SeAT admins, via the route middleware.
      */
     public function fireTestNotification(Request $request)
     {

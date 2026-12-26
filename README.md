@@ -77,7 +77,7 @@ Settings -> Data Export. Pick sections (journal, contributions, reports, alerts,
 
 ### 🩺 Diagnostics
 
-An admin-only Diagnostic page at `/corp-wallet-manager/diagnostic` (gated by `corpwalletmanager.settings`, intentionally not in the sidebar). Five universal tabs (Health Checks, Master Test, System Validation, Settings Health, Data Integrity) plus four CWM-specific tabs: Wallet Trace walks a single journal row through the full classify -> alert -> publish pipeline, Donation Audit batch-displays every `player_donation` row in a corp and month with the classifier decision and the Mining Manager link side by side, Schedule Trace walks a corporation and cadence through the dispatcher to show exactly which webhooks would deliver and what period the next firing covers, and Notification Testing fires test webhook deliveries on demand. The System Validation tab carries a cross-plugin detection block plus an SDE readiness check (what Planetary Tax needs to resolve systems), and Data Integrity surfaces schedule status, personal wallet aggregator status, and open anomaly latches.
+For finding out why something doesn't work, at `/corp-wallet-manager/diagnostic`. Diagnostics is for SeAT admins only, the accounts with SeAT's Administrator tick, and they get it in the sidebar right above Settings. No permission opens it. Five universal tabs (Health Checks, Master Test, System Validation, Settings Health, Data Integrity) plus four CWM-specific tabs: Wallet Trace walks a single journal row through the full classify -> alert -> publish pipeline, Donation Audit batch-displays every `player_donation` row in a corp and month with the classifier decision and the Mining Manager link side by side, Schedule Trace walks a corporation and cadence through the dispatcher to show exactly which webhooks would deliver and what period the next firing covers, and Notification Testing fires test webhook deliveries on demand. The System Validation tab carries a cross-plugin detection block plus an SDE readiness check (what Planetary Tax needs to resolve systems), and Data Integrity surfaces schedule status, personal wallet aggregator status, and open anomaly latches.
 
 ---
 
@@ -151,9 +151,9 @@ Assign these permissions in SeAT's Access Management:
 - `corpwalletmanager.view` baseline plugin access (required).
 - `corpwalletmanager.director_view` the full Director view with all tabs, charts, and report generation.
 - `corpwalletmanager.member_view` the simplified Member view.
-- `corpwalletmanager.settings` Settings page, Data Export, and the Diagnostic page (admin / director only).
+- `corpwalletmanager.settings` Settings page and Data Export (admin / director only).
 
-CEO and Director on a tracked corp get an implicit shortcut to the director surface; everyone else needs the explicit permission grant.
+CEO and Director on a tracked corp get an implicit shortcut to the director surface; everyone else needs the explicit permission grant. Diagnostics takes SeAT's Administrator tick, not a permission.
 
 ---
 
@@ -185,7 +185,7 @@ Alert thresholds default to 0 (disabled) so nothing alerts until you opt in via 
 ## Known limitations
 
 - **Data lag from EVE event to UI display is 1.5 to 2.5 hours typical.** The pipeline runs through four stages: CCP's ESI cache (1 hour), SeAT's wallet poll (up to 1 hour depending on schedule), CWM's hourly aggregation jobs, and a 5-minute Redis read cache on the heaviest member-facing endpoints. A donation made 30 seconds ago will not appear in Top Contributors yet; this is normal. See Help -> Data Freshness.
-- **AIR Daily Goal Reward** entries (75K-ish ISK from completing daily activities) are not yet classified. The ref_type used by CCP is not in SeAT's wallet language file; once verified via Diagnostic -> Wallet Trace it can be added as a one-line classifier case.
+- **AIR Daily Goal Reward** entries (75K-ish ISK from completing daily activities) are not yet classified. The ref_type used by CCP is not in SeAT's wallet language file; once verified via Diagnostics -> Wallet Trace it can be added as a one-line classifier case.
 - **Director attribution** for corp withdrawals is best-effort. CCP exposes no authoritative actor identity for `corp_account_withdrawal` rows; CWM uses `context_id` when populated plus a logon-proximity heuristic, with an unattributable bucket holding sample rows.
 - **External players using corp infrastructure** (industry tax payers not currently affiliated with the tracked corp) appear in income and breakdown views as corp revenue but stay off the per-member Top Contributors leaderboard by design.
 

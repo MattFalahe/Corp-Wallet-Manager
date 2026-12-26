@@ -6,7 +6,7 @@
             'icon' => 'fa-network-wired',
             'url' => 'https://github.com/MattFalahe/manager-core',
             'text' => 'The hub of the plugin ecosystem. It carries events and data between the plugins, so each one can use what the others know.',
-            'here' => 'Corp Wallet Manager publishes its wallet alerts and member milestones through it, other plugins read its contribution, ratting, tax compliance and wallet figures through it, and Ratting Manager\'s figures reach Corp Wallet Manager through it. From Manager Core 1.2.1 its Diagnostics also shows which version of Corp Wallet Manager is installed. Without it Corp Wallet Manager\'s own pages and Discord alerts work the same, and nothing is shared.',
+            'here' => 'Corp Wallet Manager publishes its wallet alerts and member milestones through it, other plugins read its contribution, ratting, tax compliance and wallet figures through it, and Ratting Manager\'s figures reach Corp Wallet Manager through it.' . (auth()->user()->can('global.superuser') ? ' From Manager Core 1.2.1 its Diagnostics also shows which version of Corp Wallet Manager is installed.' : '') . ' Without it Corp Wallet Manager\'s own pages and Discord alerts work the same, and nothing is shared.',
         ],
         'mining-manager' => [
             'icon' => 'fa-gem',

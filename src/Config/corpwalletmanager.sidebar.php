@@ -20,6 +20,12 @@ return [
                 'permission' => 'corpwalletmanager.member_view',
             ],
             [
+                'name'  => 'Diagnostics',
+                'icon'  => 'fas fa-stethoscope',
+                'route' => 'corpwalletmanager.diagnostic',
+                'permission' => 'global.superuser',
+            ],
+            [
                 'name'  => 'Settings',
                 'icon'  => 'fas fa-cog',
                 'route' => 'corpwalletmanager.settings',
